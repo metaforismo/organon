@@ -1,0 +1,877 @@
+[
+  {
+    "biomodel_id": "BIOMD0000000002",
+    "title": "Edelstein1996 - EPSP ACh species",
+    "filename": "BIOMD0000000002_url.xml",
+    "bytes": 46871,
+    "sha256": "7f7ee585a886f9cd88199887a9e674e070ce368b2884ceeee65dd437f3edca7f"
+  },
+  {
+    "biomodel_id": "BIOMD0000000003",
+    "title": "Goldbeter1991 - Min Mit Oscil",
+    "filename": "BIOMD0000000003_url.xml",
+    "bytes": 20587,
+    "sha256": "a633872e4c602922e85ac487ef52ac8bd8ead762ec7c0f86f9e93032a84c90f5"
+  },
+  {
+    "biomodel_id": "BIOMD0000000004",
+    "title": "Goldbeter1991 - Min Mit Oscil, Expl Inact",
+    "filename": "BIOMD0000000004_url.xml",
+    "bytes": 20171,
+    "sha256": "504dc54b5697b4183bd0046fb11f0991702961e3dee0baf15ac1ecaad5009eb6"
+  },
+  {
+    "biomodel_id": "BIOMD0000000005",
+    "title": "Tyson1991 - Cell Cycle 6 var",
+    "filename": "BIOMD0000000005_url.xml",
+    "bytes": 24470,
+    "sha256": "5a4f44b5a0bc8f32d3206f460f748236539de593be0fb016da2ed7cddd098e36"
+  },
+  {
+    "biomodel_id": "BIOMD0000000006",
+    "title": "Tyson1991 - Cell Cycle 2 var",
+    "filename": "BIOMD0000000006_url.xml",
+    "bytes": 14408,
+    "sha256": "c3cd0b2dfc738565fe72be3208eec28023e623297e198015df1df77a7e430820"
+  },
+  {
+    "biomodel_id": "BIOMD0000000007",
+    "title": "Novak1997 - Cell Cycle",
+    "filename": "BIOMD0000000007_url.xml",
+    "bytes": 63922,
+    "sha256": "9503b8fb38f0e285897a4d1155634e6893ae5b4ca843a3997098db8ee1614bda"
+  },
+  {
+    "biomodel_id": "BIOMD0000000008",
+    "title": "Gardner1998 - Cell Cycle Goldbeter",
+    "filename": "BIOMD0000000008_url.xml",
+    "bytes": 27226,
+    "sha256": "6c49ab1dd2efddc682cc97563de927e000fbae1e471563bb2c62c37640d990f1"
+  },
+  {
+    "biomodel_id": "BIOMD0000000009",
+    "title": "Huang1996 - Ultrasensitivity in MAPK cascade",
+    "filename": "BIOMD0000000009_url.xml",
+    "bytes": 54521,
+    "sha256": "1f95d793517d47dbf98321a89cdb14fcff9f461427b4ea062d398734c962ab98"
+  },
+  {
+    "biomodel_id": "BIOMD0000000010",
+    "title": "Kholodenko2000 - Ultrasensitivity and negative feedback bring oscillations in MAPK cascade",
+    "filename": "BIOMD0000000010_url.xml",
+    "bytes": 29295,
+    "sha256": "906964e07ffd570ad94a03c1222e230b54b913cd536b008392bfb6155930a966"
+  },
+  {
+    "biomodel_id": "BIOMD0000000011",
+    "title": "Levchenko2000_MAPK_noScaffold",
+    "filename": "BIOMD0000000011_url.xml",
+    "bytes": 75316,
+    "sha256": "7d13449074b774b4ea328d939ce433efa1444b5224f8117066ab914cd0ff748d"
+  },
+  {
+    "biomodel_id": "BIOMD0000000012",
+    "title": "Elowitz2000 - Repressilator",
+    "filename": "BIOMD0000000012_url.xml",
+    "bytes": 43901,
+    "sha256": "d535c84bc5fe68b01728cac5c53f8fed971176e3f0f2367a9ba1e9c043b11a2d"
+  },
+  {
+    "biomodel_id": "BIOMD0000000013",
+    "title": "Poolman2004_CalvinCycle",
+    "filename": "BIOMD0000000013_url.xml",
+    "bytes": 96608,
+    "sha256": "e4a9445a74eef88a9783c178f873eebccba72464e8da1fee5cc84e5b4b9192bc"
+  },
+  {
+    "biomodel_id": "BIOMD0000000014",
+    "title": "Levchenko2000_MAPK_Scaffold",
+    "filename": "BIOMD0000000014_url.xml",
+    "bytes": 539773,
+    "sha256": "7646eb90f0dc8dd072a37612aa7c60fb516a8d4b7e2ab81ba5b5c8a315d23025"
+  },
+  {
+    "biomodel_id": "BIOMD0000000015",
+    "title": "Curto1998 - purine metabolism",
+    "filename": "BIOMD0000000015_url.xml",
+    "bytes": 99371,
+    "sha256": "74c5cc7d4ad82d45a8c4299b04ee8822c51aeaf19cb4ba4dfda09f55a323bb54"
+  },
+  {
+    "biomodel_id": "BIOMD0000000016",
+    "title": "Goldbeter1995_CircClock",
+    "filename": "BIOMD0000000016_url.xml",
+    "bytes": 29255,
+    "sha256": "35ad538383991b45273e2a767c0325d996d188dba10ce959de9635564813f703"
+  },
+  {
+    "biomodel_id": "BIOMD0000000017",
+    "title": "Hoefnagel2002_PyruvateBranches",
+    "filename": "BIOMD0000000017_url.xml",
+    "bytes": 63765,
+    "sha256": "b75db9f5e0b418d7eb015e44565c992ebcda10f56f8934747a2677e222b16148"
+  },
+  {
+    "biomodel_id": "BIOMD0000000018",
+    "title": "Morrison1989 - Folate Cycle",
+    "filename": "BIOMD0000000018_url.xml",
+    "bytes": 109065,
+    "sha256": "79abf91af1c46fa23f4e1ca2cfedc8f879dcbf41bbd8fbc7a41046f6aa3c2a12"
+  },
+  {
+    "biomodel_id": "BIOMD0000000019",
+    "title": "Schoeberl2002 - EGF MAPK",
+    "filename": "BIOMD0000000019_url.xml",
+    "bytes": 153594,
+    "sha256": "541c2a16196dfcd0649df14cff51fb80fc4157bad041c562b17679552baeff48"
+  },
+  {
+    "biomodel_id": "BIOMD0000000020",
+    "title": "hodgkin-huxley squid-axon 1952",
+    "filename": "BIOMD0000000020_url.xml",
+    "bytes": 30782,
+    "sha256": "5fbf09694a5fc3ec4ccec2bb8ba89909faeabb9ea709f44a555c994954f444cf"
+  },
+  {
+    "biomodel_id": "BIOMD0000000021",
+    "title": "Leloup1999_CircClock",
+    "filename": "BIOMD0000000021_url.xml",
+    "bytes": 50938,
+    "sha256": "02376379c0270208b2fd72529a50ccefcdd68c8b23a40585bfdcdd0926a4c8da"
+  },
+  {
+    "biomodel_id": "BIOMD0000000022",
+    "title": "Ueda2001_CircClock",
+    "filename": "BIOMD0000000022_url.xml",
+    "bytes": 66297,
+    "sha256": "0b569c675eaed0226dc4c1dcd7f7e2e210a7cbd1b5562da97e55f47c255cdf04"
+  },
+  {
+    "biomodel_id": "BIOMD0000000023",
+    "title": "Rohwer2001_Sucrose",
+    "filename": "BIOMD0000000023_url.xml",
+    "bytes": 52851,
+    "sha256": "dccd31fe46f4fb06484a9e3b95718aad788692e9abad1dc68fd368d7c8247066"
+  },
+  {
+    "biomodel_id": "BIOMD0000000024",
+    "title": "Scheper1999_CircClock",
+    "filename": "BIOMD0000000024_url.xml",
+    "bytes": 12534,
+    "sha256": "748514f402eea94c49346701a30f2b429c9c7d5de922cd450e5a155d5f69dbe1"
+  },
+  {
+    "biomodel_id": "BIOMD0000000025",
+    "title": "Smolen2002_CircClock",
+    "filename": "BIOMD0000000025_url.xml",
+    "bytes": 17767,
+    "sha256": "5e86b47a659f8e3b4183dd03bf18e68da3419a340f87da966108518be062c0fa"
+  },
+  {
+    "biomodel_id": "BIOMD0000000026",
+    "title": "Markevich2004_MAPK_orderedElementary",
+    "filename": "BIOMD0000000026_url.xml",
+    "bytes": 26398,
+    "sha256": "d293eb11fdd65b3150999c68edaf690a9449ea9e070a8f61878b3a4648eff7c5"
+  },
+  {
+    "biomodel_id": "BIOMD0000000027",
+    "title": "Markevich2004 - MAPK double phosphorylation,  ordered Michaelis-Menton",
+    "filename": "BIOMD0000000027_url.xml",
+    "bytes": 18368,
+    "sha256": "56d8acc83add5a262b6785b18f2e905e606b9072625e25ba1520306bc4d586bb"
+  },
+  {
+    "biomodel_id": "BIOMD0000000028",
+    "title": "Markevich2004_MAPK_phosphoRandomElementary",
+    "filename": "BIOMD0000000028_url.xml",
+    "bytes": 44662,
+    "sha256": "2ecdc543c6ecb323ae31d13f8fec1846905cc5b9567827f1da8b0efef30ee107"
+  },
+  {
+    "biomodel_id": "BIOMD0000000029",
+    "title": "Markevich2004_MAPK_phosphoRandomMM",
+    "filename": "BIOMD0000000029_url.xml",
+    "bytes": 28068,
+    "sha256": "c1eb117678b7d423b8e1d2fd7f493c865fb66559980256f3544938f5a431b530"
+  },
+  {
+    "biomodel_id": "BIOMD0000000030",
+    "title": "Markevich2004_MAPK_AllRandomElementary",
+    "filename": "BIOMD0000000030_url.xml",
+    "bytes": 48688,
+    "sha256": "decd8cbc5b3981608b1bca8f5df1d6f5af95d9acb2e52c7b8c0d0346851f7bfb"
+  },
+  {
+    "biomodel_id": "BIOMD0000000031",
+    "title": "Markevich2004_MAPK_orderedMM2kinases",
+    "filename": "BIOMD0000000031_url.xml",
+    "bytes": 18712,
+    "sha256": "56ddd4cc0a0cf51c55a27fa386e0ee670c798ea69151ad39fadf363d0c0297a1"
+  },
+  {
+    "biomodel_id": "BIOMD0000000032",
+    "title": "Kofahl2004_PheromonePathway",
+    "filename": "BIOMD0000000032_url.xml",
+    "bytes": 99916,
+    "sha256": "45cec22aefca6b49e78fd3ad5105748559df3e1dcc3bf5ffd787fda8bc6e60df"
+  },
+  {
+    "biomodel_id": "BIOMD0000000033",
+    "title": "Brown2004 - NGF and EGF signaling",
+    "filename": "BIOMD0000000033_url.xml",
+    "bytes": 81117,
+    "sha256": "a0337a2687498ce30dfabd47cc15c5c634fc6d0ad1a7829fb569a36fdef9456d"
+  },
+  {
+    "biomodel_id": "BIOMD0000000034",
+    "title": "Smolen2004_CircClock",
+    "filename": "BIOMD0000000034_url.xml",
+    "bytes": 49429,
+    "sha256": "05d93958690ebe26ab031bfdd3a288d091b33ad50b347076a98635b28d7357fe"
+  },
+  {
+    "biomodel_id": "BIOMD0000000035",
+    "title": "Vilar2002_Oscillator",
+    "filename": "BIOMD0000000035_url.xml",
+    "bytes": 36048,
+    "sha256": "3303169fdd9a672fa25c26586822c9a1b91ac461744d1926d317f493e6981237"
+  },
+  {
+    "biomodel_id": "BIOMD0000000036",
+    "title": "Tyson1999_CircClock",
+    "filename": "BIOMD0000000036_url.xml",
+    "bytes": 15168,
+    "sha256": "c95e89456a74ebf7bbef76e648ac4e83f59a913b894b01a69387458ae77802f4"
+  },
+  {
+    "biomodel_id": "BIOMD0000000037",
+    "title": "Marwan2003 - Genetics, regulatory hierarchy between genes",
+    "filename": "BIOMD0000000037_url.xml",
+    "bytes": 19565,
+    "sha256": "2a8f7a68ac7efd45e09f42a1a5f5e30c9a47b9c039fb79ecf86ef7e3def17c07"
+  },
+  {
+    "biomodel_id": "BIOMD0000000038",
+    "title": "Rohwer2000_Phosphotransferase_System",
+    "filename": "BIOMD0000000038_url.xml",
+    "bytes": 40811,
+    "sha256": "33708cec1fad44db6958c3ac6255397ad79b45564a296d29732fd934608d787b"
+  },
+  {
+    "biomodel_id": "BIOMD0000000039",
+    "title": "Marhl2000_CaOscillations",
+    "filename": "BIOMD0000000039_url.xml",
+    "bytes": 21681,
+    "sha256": "6b221222be03747b11454cc4f2a6218697d9c6367d3578a170c7cc5c34ad3b12"
+  },
+  {
+    "biomodel_id": "BIOMD0000000040",
+    "title": "Field1974_Oregonator",
+    "filename": "BIOMD0000000040_url.xml",
+    "bytes": 11489,
+    "sha256": "0bf2abb25229f3fe7979315139396f9c0bcdb06370ae9c835f7d3fc0e0c79c6a"
+  },
+  {
+    "biomodel_id": "BIOMD0000000041",
+    "title": "Kongas2007 - Creatine Kinase in energy metabolic signaling in muscle",
+    "filename": "BIOMD0000000041_url.xml",
+    "bytes": 37683,
+    "sha256": "f6bcb0469ae530aacb147c7d35205766d57a8d4a612fab9b148ba90659078ceb"
+  },
+  {
+    "biomodel_id": "BIOMD0000000042",
+    "title": "Nielsen1998_Glycolysis",
+    "filename": "BIOMD0000000042_url.xml",
+    "bytes": 46989,
+    "sha256": "3c7946ce1e76401eca4d1b878d435083bf12cf6b16eee6b10316f2aa935109f9"
+  },
+  {
+    "biomodel_id": "BIOMD0000000043",
+    "title": "Borghans1997 - Calcium Oscillation - Model 1",
+    "filename": "BIOMD0000000043_url.xml",
+    "bytes": 25186,
+    "sha256": "63881219e93fc8552192bb3ed0c55bf1ee3f6756cbdaf84e188d94422b31d9b8"
+  },
+  {
+    "biomodel_id": "BIOMD0000000044",
+    "title": "Borghans1997 - Calcium Oscillation - Model 2",
+    "filename": "BIOMD0000000044_url.xml",
+    "bytes": 26706,
+    "sha256": "d441dc324396b20899427988aa72d3637a9c1edaa954bac7399e5e3113b6ce24"
+  },
+  {
+    "biomodel_id": "BIOMD0000000045",
+    "title": "Borghans1997 - Calcium Oscillation - Model 3",
+    "filename": "BIOMD0000000045_url.xml",
+    "bytes": 25261,
+    "sha256": "a4ede2fcb4cf09bd48ad53745515e9bc4cee570efbb11abf5a9063ffa3ef786d"
+  },
+  {
+    "biomodel_id": "BIOMD0000000046",
+    "title": "Olsen2003_peroxidase",
+    "filename": "BIOMD0000000046_url.xml",
+    "bytes": 29028,
+    "sha256": "dc1d91abdde172fb3ddfd74cc421f8e35df660d3fffe6a329a73edb15015c03b"
+  },
+  {
+    "biomodel_id": "BIOMD0000000047",
+    "title": "Oxhamre2005_Ca_oscillation",
+    "filename": "BIOMD0000000047_url.xml",
+    "bytes": 14754,
+    "sha256": "0982b27ae47c7df89c3186029464fee8b660e73035cc70eb6369649b1bcbe676"
+  },
+  {
+    "biomodel_id": "BIOMD0000000048",
+    "title": "Kholodenko1999 - EGFR signaling",
+    "filename": "BIOMD0000000048_url.xml",
+    "bytes": 68632,
+    "sha256": "3f958d9b64a07f8ff0b8b56431c10b005bf1cbc1de936527399951a0eea63c08"
+  },
+  {
+    "biomodel_id": "BIOMD0000000049",
+    "title": "Sasagawa2005_MAPK",
+    "filename": "BIOMD0000000049_url.xml",
+    "bytes": 414525,
+    "sha256": "746aaefe22c346f7853387e7768b1ea1dca2077c00e5aece7f7f3a9b5551e92e"
+  },
+  {
+    "biomodel_id": "BIOMD0000000050",
+    "title": "Martins2003_AmadoriDegradation",
+    "filename": "BIOMD0000000050_url.xml",
+    "bytes": 25527,
+    "sha256": "4846396a6621661b5faa775f7f7b48aefe36c3396bb2da41aeb96f3319d084ad"
+  },
+  {
+    "biomodel_id": "BIOMD0000000051",
+    "title": "Chassagnole2002_Carbon_Metabolism",
+    "filename": "BIOMD0000000051_url.xml",
+    "bytes": 125408,
+    "sha256": "167e78583aa85b49c0e283543f5c80e826a16d23cc06bb34e60c6dfbeb67f3fc"
+  },
+  {
+    "biomodel_id": "BIOMD0000000052",
+    "title": "Brands2002 - Monosaccharide-casein systems",
+    "filename": "BIOMD0000000052_url.xml",
+    "bytes": 18717,
+    "sha256": "6abff8a7b414eaaa62165f20e48f2244dd597d16699a1209ae171ae9d12cb89f"
+  },
+  {
+    "biomodel_id": "BIOMD0000000053",
+    "title": "Ferreira2003_CML_generation2",
+    "filename": "BIOMD0000000053_url.xml",
+    "bytes": 19102,
+    "sha256": "8c0cf08f4398ccb1989cc1b8cf9eaff86325f06a32b453551612af59676216e5"
+  },
+  {
+    "biomodel_id": "BIOMD0000000054",
+    "title": "Ataullahkhanov1996_Adenylate",
+    "filename": "BIOMD0000000054_url.xml",
+    "bytes": 18139,
+    "sha256": "22b92a2a8c71b2577515d1add05e2e6c7ad68c0ead197bbb08a8e2c09ad6c67e"
+  },
+  {
+    "biomodel_id": "BIOMD0000000055",
+    "title": "Locke2005 - Circadian Clock",
+    "filename": "BIOMD0000000055_url.xml",
+    "bytes": 72447,
+    "sha256": "0ec0148324f94a17028bdf31b03a57b53343f5e290da377af1ca10a610aa542f"
+  },
+  {
+    "biomodel_id": "BIOMD0000000056",
+    "title": "Chen2004 - Cell Cycle Regulation",
+    "filename": "BIOMD0000000056_url.xml",
+    "bytes": 208287,
+    "sha256": "fc955bffc47e55f1f6376b002d5d5ca10ce40e63bbb2959910665b647f937bd1"
+  },
+  {
+    "biomodel_id": "BIOMD0000000057",
+    "title": "Sneyd2002_IP3_Receptor",
+    "filename": "BIOMD0000000057_url.xml",
+    "bytes": 27420,
+    "sha256": "b5c3c40cca539b7c93943b065e6878a77315c945b69be60e8f70f343cefb5b5d"
+  },
+  {
+    "biomodel_id": "BIOMD0000000058",
+    "title": "Bindschadler2001_coupled_Ca_oscillators",
+    "filename": "BIOMD0000000058_url.xml",
+    "bytes": 33261,
+    "sha256": "51e36d55367f126099cbf4d9fcb34ec7c0bdb670ae9bb7da1e8586e763c068a0"
+  },
+  {
+    "biomodel_id": "BIOMD0000000059",
+    "title": "Fridlyand2003_Calcium_flux",
+    "filename": "BIOMD0000000059_url.xml",
+    "bytes": 67027,
+    "sha256": "62b74f8818f8bd3596fbb1c4b4f3ff09427f27fc0557c0495c6666fbbe425580"
+  },
+  {
+    "biomodel_id": "BIOMD0000000060",
+    "title": "Keizer1996_Ryanodine_receptor_adaptation",
+    "filename": "BIOMD0000000060_url.xml",
+    "bytes": 16383,
+    "sha256": "0d4d9a4a48c8f493afe72d6e9fbffd7afbc1e6218cdfb89a2dea47a53588a9b1"
+  },
+  {
+    "biomodel_id": "BIOMD0000000061",
+    "title": "Hynne2001_Glycolysis",
+    "filename": "BIOMD0000000061_url.xml",
+    "bytes": 88916,
+    "sha256": "43ddd75b0dc49eb6c0946465b2e6c1d2c1e1f0da5c580fb784caaf0957fcc2c7"
+  },
+  {
+    "biomodel_id": "BIOMD0000000062",
+    "title": "Bhartiya2003_Tryptophan_operon",
+    "filename": "BIOMD0000000062_url.xml",
+    "bytes": 19200,
+    "sha256": "cf9e10ee26a18a56c1c84ff50dd7e1675f406ccbc14d6657bf2b091f48da8646"
+  },
+  {
+    "biomodel_id": "BIOMD0000000063",
+    "title": "Galazzo1990_FermentationPathwayKinetics",
+    "filename": "BIOMD0000000063_url.xml",
+    "bytes": 100814,
+    "sha256": "adc51dec25d447096952f66d7e1a99119938acca8393f1ceb036cecd038eb029"
+  },
+  {
+    "biomodel_id": "BIOMD0000000064",
+    "title": "Teusink2000_Glycolysis",
+    "filename": "BIOMD0000000064_url.xml",
+    "bytes": 103423,
+    "sha256": "d6a75df939d6707fdb904b44c1f530c8dc3600fd44267ff8e8f38dac560b4361"
+  },
+  {
+    "biomodel_id": "BIOMD0000000065",
+    "title": "Yildirim2003_Lac_Operon",
+    "filename": "BIOMD0000000065_url.xml",
+    "bytes": 35874,
+    "sha256": "32e2937358a32c54d87ae7f493d952cfad27e4bdcfb00874f0767593593f215d"
+  },
+  {
+    "biomodel_id": "BIOMD0000000066",
+    "title": "Chassagnole2001_Threonine Synthesis",
+    "filename": "BIOMD0000000066_url.xml",
+    "bytes": 42958,
+    "sha256": "86a2a64acb4070b57f366f5f231af69be89f9ce6e7a06f522ec6869eea534333"
+  },
+  {
+    "biomodel_id": "BIOMD0000000067",
+    "title": "Fung2005_Metabolic_Oscillator",
+    "filename": "BIOMD0000000067_url.xml",
+    "bytes": 30449,
+    "sha256": "0589f9784088d09b419807d5cf6448ee01b44e8a19e41e9102560fc23271ea10"
+  },
+  {
+    "biomodel_id": "BIOMD0000000068",
+    "title": "Curien2003_MetThr_synthesis",
+    "filename": "BIOMD0000000068_url.xml",
+    "bytes": 23070,
+    "sha256": "93ec9092d129508320255d327f2ff699f410419bb387ab32c2b5df650b4f361c"
+  },
+  {
+    "biomodel_id": "BIOMD0000000069",
+    "title": "Fuss2006_MitoticActivation",
+    "filename": "BIOMD0000000069_url.xml",
+    "bytes": 21477,
+    "sha256": "ac4f36293662123205a8d5f9f1346982d9e020abd095d9df5765ea7641ef4713"
+  },
+  {
+    "biomodel_id": "BIOMD0000000070",
+    "title": "Holzhutter2004_Erythrocyte_Metabolism",
+    "filename": "BIOMD0000000070_url.xml",
+    "bytes": 166006,
+    "sha256": "e7c75807c9fb400701117f80393a8a5f60d407bab3dd9b809ae6f2d7216eee18"
+  },
+  {
+    "biomodel_id": "BIOMD0000000071",
+    "title": "Bakker2001_Glycolysis",
+    "filename": "BIOMD0000000071_url.xml",
+    "bytes": 89010,
+    "sha256": "4e9a92416c11b97e2febc077c51c1d8d70db5c61c6e99134ea6bf76af6c3c2bc"
+  },
+  {
+    "biomodel_id": "BIOMD0000000072",
+    "title": "Yi2003_GproteinCycle",
+    "filename": "BIOMD0000000072_url.xml",
+    "bytes": 18731,
+    "sha256": "5fd05263a93c84c27722b4a01d377c0f16cfac35f6f52842dc1763a33fb8b2e6"
+  },
+  {
+    "biomodel_id": "BIOMD0000000073",
+    "title": "Leloup2003_CircClock_DD",
+    "filename": "BIOMD0000000073_url.xml",
+    "bytes": 84596,
+    "sha256": "55947af04f7b113b5f2f1059c13484662d797b155ecf3deb782c19164004c375"
+  },
+  {
+    "biomodel_id": "BIOMD0000000074",
+    "title": "Leloup2003_CircClock_DD_REV-ERBalpha",
+    "filename": "BIOMD0000000074_url.xml",
+    "bytes": 101135,
+    "sha256": "b620915161a4511656f9d77ac8da5134262baaed815fd5153c02c15eb50ec04d"
+  },
+  {
+    "biomodel_id": "BIOMD0000000075",
+    "title": "Xu2003 - Phosphoinositide turnover",
+    "filename": "BIOMD0000000075_url.xml",
+    "bytes": 80833,
+    "sha256": "3c775b9e8d588254df47a7a922d37c84ae4aebbb1ac8cbb41839e99726dc1bc7"
+  },
+  {
+    "biomodel_id": "BIOMD0000000076",
+    "title": "Cronwright2002_Glycerol_Synthesis",
+    "filename": "BIOMD0000000076_url.xml",
+    "bytes": 15791,
+    "sha256": "33ab4c328bb111f627f8bae9d538b930b54a2a53f4877f66126668306756b032"
+  },
+  {
+    "biomodel_id": "BIOMD0000000077",
+    "title": "Blum2000_LHsecretion_1",
+    "filename": "BIOMD0000000077_url.xml",
+    "bytes": 21907,
+    "sha256": "e1d096d046e5e0d15f73de2212c2c32b6860d0f71b3429535351b2a11a7f049a"
+  },
+  {
+    "biomodel_id": "BIOMD0000000078",
+    "title": "Leloup2003_CircClock_LD",
+    "filename": "BIOMD0000000078_url.xml",
+    "bytes": 88109,
+    "sha256": "cadbc9fe3966bbcd08e0e392dcef1cd2d311e2029e931953b67505c409438e89"
+  },
+  {
+    "biomodel_id": "BIOMD0000000079",
+    "title": "Goldbeter2006_weightCycling",
+    "filename": "BIOMD0000000079_url.xml",
+    "bytes": 16886,
+    "sha256": "3d6bc03b2010843357680f0e19737c4b277f4faaf5283d84291d26380e0d4c98"
+  },
+  {
+    "biomodel_id": "BIOMD0000000080",
+    "title": "Thomsen1989_AdenylateCyclase",
+    "filename": "BIOMD0000000080_url.xml",
+    "bytes": 23370,
+    "sha256": "d35619118542f2d3592560b1f5f0f73d274ebc15251a5eed6a891013fa949f7b"
+  },
+  {
+    "biomodel_id": "BIOMD0000000081",
+    "title": "Suh2004_KCNQ_Regulation",
+    "filename": "BIOMD0000000081_url.xml",
+    "bytes": 117097,
+    "sha256": "5e7db3c21b06656fff2c191eb5ea0bc9520bec3e32ba79c7103cf492104f96d7"
+  },
+  {
+    "biomodel_id": "BIOMD0000000082",
+    "title": "Thomsen1988_AdenylateCyclase_Inhibition",
+    "filename": "BIOMD0000000082_url.xml",
+    "bytes": 23362,
+    "sha256": "0adffe8677f4fda4882948e1988b4b35a5a1e3a4a764a0bc342a286f2c7b6f16"
+  },
+  {
+    "biomodel_id": "BIOMD0000000083",
+    "title": "Leloup2003_CircClock_LD_REV-ERBalpha",
+    "filename": "BIOMD0000000083_url.xml",
+    "bytes": 211314,
+    "sha256": "54053d2c8a68e58d75b5bb3bb53c4a7514045e9ce001b6b73ed01b0d690fbf71"
+  },
+  {
+    "biomodel_id": "BIOMD0000000084",
+    "title": "Hornberg2005_ERKcascade",
+    "filename": "BIOMD0000000084_url.xml",
+    "bytes": 22107,
+    "sha256": "6f40d173598f7fa9949a6b1b107401d2b7dd9a2367f27599162fbd21fa30f8de"
+  },
+  {
+    "biomodel_id": "BIOMD0000000085",
+    "title": "Maurya2005_GTPaseCycle_reducedOrder",
+    "filename": "BIOMD0000000085_url.xml",
+    "bytes": 49498,
+    "sha256": "a789280ab98149e04f47f9c8b92f1fd78459dd8db4ca4e2fee75ff4b6728d5c5"
+  },
+  {
+    "biomodel_id": "BIOMD0000000086",
+    "title": "Bornheimer2004_GTPaseCycle",
+    "filename": "BIOMD0000000086_url.xml",
+    "bytes": 61830,
+    "sha256": "190a032d46d5a1f0be3c88b598d2437ba5715798cbdb6d9dd050dd2898ff14a4"
+  },
+  {
+    "biomodel_id": "BIOMD0000000087",
+    "title": "Proctor2006_telomere",
+    "filename": "BIOMD0000000087_url.xml",
+    "bytes": 109232,
+    "sha256": "ce2b446c7572f0ad5cd1dc28397502ce52749ee25b3506bd4a63b7f72cd7e708"
+  },
+  {
+    "biomodel_id": "BIOMD0000000088",
+    "title": "Maeda2006_MyosinPhosphorylation",
+    "filename": "BIOMD0000000088_url.xml",
+    "bytes": 248006,
+    "sha256": "fa773593737899e0bc609b266ceb9467d0068c14324b31b9f7802c788670a8ba"
+  },
+  {
+    "biomodel_id": "BIOMD0000000089",
+    "title": "Locke2006_CircClock_LL",
+    "filename": "BIOMD0000000089_url.xml",
+    "bytes": 77697,
+    "sha256": "122fe52389252532426adf24a16cb9f6ee3a4174b1f1a2bd88d6e9c16fd25319"
+  },
+  {
+    "biomodel_id": "BIOMD0000000090",
+    "title": "Wolf2001_Respiratory_Oscillations",
+    "filename": "BIOMD0000000090_url.xml",
+    "bytes": 60807,
+    "sha256": "897cd54f1404b975588c2753a754b8df08958c8b7195475101ec0acef5956bda"
+  },
+  {
+    "biomodel_id": "BIOMD0000000091",
+    "title": "Proctor2005 - Actions of chaperones and their role in ageing",
+    "filename": "BIOMD0000000091_url.xml",
+    "bytes": 41406,
+    "sha256": "fa74662a10712d9ae7b66734ca8e5250e16a250fde2b7b61bafa7eddcf6aa6c7"
+  },
+  {
+    "biomodel_id": "BIOMD0000000092",
+    "title": "Fuentes2005_ZymogenActivation",
+    "filename": "BIOMD0000000092_url.xml",
+    "bytes": 12369,
+    "sha256": "499caa726254ca7c659ff786b4f34e1d53b7efa82b29c25c62229baf51cc0fda"
+  },
+  {
+    "biomodel_id": "BIOMD0000000093",
+    "title": "Yamada2003_JAK_STAT_pathway",
+    "filename": "BIOMD0000000093_url.xml",
+    "bytes": 100118,
+    "sha256": "2a7f64300b7fec63e30a5e50b25553878bb03420e4509f9d5a197f3d3b699070"
+  },
+  {
+    "biomodel_id": "BIOMD0000000094",
+    "title": "Yamada2003_JAK_STAT_SOCS1_knockout",
+    "filename": "BIOMD0000000094_url.xml",
+    "bytes": 106129,
+    "sha256": "b164ae9f8fbdbd52ea1799792c3436a5ae826aef1922ccf5cf44d6277241abd4"
+  },
+  {
+    "biomodel_id": "BIOMD0000000095",
+    "title": "Zeilinger2006_PRR7-PRR9-Y",
+    "filename": "BIOMD0000000095_url.xml",
+    "bytes": 85944,
+    "sha256": "5ce362c3077c922054b147efdeaf31797ad82eb2ee28da54168a70733fc4c5a7"
+  },
+  {
+    "biomodel_id": "BIOMD0000000096",
+    "title": "Zeilinger2006_PRR7-PRR9light-Y",
+    "filename": "BIOMD0000000096_url.xml",
+    "bytes": 88038,
+    "sha256": "8c05e83e136cf83320272eedc59dac5b9a01f5e3c0c39fab57bab538bb98d702"
+  },
+  {
+    "biomodel_id": "BIOMD0000000097",
+    "title": "Zeilinger2006_PRR7-PRR9light-Yprime",
+    "filename": "BIOMD0000000097_url.xml",
+    "bytes": 87596,
+    "sha256": "4ec2038d29de05fd100cb2bc367e160e2631828e77a29d97eb0f9e308bd63c4a"
+  },
+  {
+    "biomodel_id": "BIOMD0000000098",
+    "title": "Goldbeter1990_CalciumSpike_CICR",
+    "filename": "BIOMD0000000098_url.xml",
+    "bytes": 17118,
+    "sha256": "bde79c29be8a11058dc4d71944ecb94fc61fee06a6a84cfd8de9f0a3fc2f26fe"
+  },
+  {
+    "biomodel_id": "BIOMD0000000099",
+    "title": "Laub1998_SpontaneousOscillations",
+    "filename": "BIOMD0000000099_url.xml",
+    "bytes": 27690,
+    "sha256": "9bf5e987b7dbc8f9da147cb37cb58d98302e42858abd178a0d7f9d86e3f2489d"
+  },
+  {
+    "biomodel_id": "BIOMD0000000100",
+    "title": "Rozi2003_GlycogenPhosphorylase_Activation",
+    "filename": "BIOMD0000000100_url.xml",
+    "bytes": 31196,
+    "sha256": "e6e362d5bb6d8978bc1c5cdc6602f18c4971d56b72fa920ea3375a7e2deb40f2"
+  },
+  {
+    "biomodel_id": "BIOMD0000000101",
+    "title": "Vilar2006_TGFbeta",
+    "filename": "BIOMD0000000101_url.xml",
+    "bytes": 25071,
+    "sha256": "9489f0b239f1fd07386b312a9ac691d1c4e1999f1c1a9928fe5045ee7495aad1"
+  },
+  {
+    "biomodel_id": "BIOMD0000000102",
+    "title": "Legewie2006_apoptosis_WT",
+    "filename": "BIOMD0000000102_url.xml",
+    "bytes": 58209,
+    "sha256": "9be1a866da6ef6c9b31976ffa46af1500775bedcdc6d3120cfacf7cede593b79"
+  },
+  {
+    "biomodel_id": "BIOMD0000000103",
+    "title": "Legewie2006_apoptosis_NC",
+    "filename": "BIOMD0000000103_url.xml",
+    "bytes": 79407,
+    "sha256": "7c52acbbaa88cfa5cbd077559dc4bb5cef78df311bc2a35c25c0f8e48f5ba48e"
+  },
+  {
+    "biomodel_id": "BIOMD0000000104",
+    "title": "Klipp2002_MetabolicOptimization_linearPathway(n=2)",
+    "filename": "BIOMD0000000104_url.xml",
+    "bytes": 15924,
+    "sha256": "3e60058d27e6603b862e0d0f306592a55689ecfe2d60f203d0dd2a2fedd319e6"
+  },
+  {
+    "biomodel_id": "BIOMD0000000105",
+    "title": "Proctor2007 - Age related decline of proteolysis, ubiquitin-proteome system",
+    "filename": "BIOMD0000000105_url.xml",
+    "bytes": 137069,
+    "sha256": "9473f8cde9be3662ea56903330dabe296ced65a6947644f5ae4c5babc33f33b2"
+  },
+  {
+    "biomodel_id": "BIOMD0000000106",
+    "title": "Yang2007_ArachidonicAcid",
+    "filename": "BIOMD0000000106_url.xml",
+    "bytes": 74054,
+    "sha256": "4c6423df3997f8232b894b8d853a5fd0b48df13ec9ac9922c8f1e90527cb464b"
+  },
+  {
+    "biomodel_id": "BIOMD0000000107",
+    "title": "Novak1993 - Cell cycle M-phase control",
+    "filename": "BIOMD0000000107_url.xml",
+    "bytes": 48475,
+    "sha256": "7668b31d5b8666370b4f8e0db989a9ef2f870866ff718594c4d47594f15785a1"
+  },
+  {
+    "biomodel_id": "BIOMD0000000108",
+    "title": "Kowald2006_SOD",
+    "filename": "BIOMD0000000108_url.xml",
+    "bytes": 28014,
+    "sha256": "759eeb87fbf2fb97d3017770246d77b76d54aacd612f492557419786f0d4b274"
+  },
+  {
+    "biomodel_id": "BIOMD0000000109",
+    "title": "Haberichter2007_cellcycle",
+    "filename": "BIOMD0000000109_url.xml",
+    "bytes": 210348,
+    "sha256": "2f6a6d44b152232889c41a616183ea8dd1ca381579fdd8d745248ec01b876972"
+  },
+  {
+    "biomodel_id": "BIOMD0000000110",
+    "title": "Qu2003_CellCycle",
+    "filename": "BIOMD0000000110_url.xml",
+    "bytes": 49002,
+    "sha256": "05a0d1f0932a83351cf913a8627e4a918c67d299c87bc732017315a66674cb55"
+  },
+  {
+    "biomodel_id": "BIOMD0000000111",
+    "title": "Novak2001_FissionYeast_CellCycle",
+    "filename": "BIOMD0000000111_url.xml",
+    "bytes": 55301,
+    "sha256": "90670e4510f6d950bcf52a61f6cca2958d0b48e41ec6d0a7145797a7212fdab9"
+  },
+  {
+    "biomodel_id": "BIOMD0000000112",
+    "title": "Clarke2006_Smad_signalling",
+    "filename": "BIOMD0000000112_url.xml",
+    "bytes": 26655,
+    "sha256": "19575c462741467892a87176b40d992f1d0e9fe626afc20ce73f02521d41dde9"
+  },
+  {
+    "biomodel_id": "BIOMD0000000113",
+    "title": "Dupont1992_Ca_dpt_protein_phospho",
+    "filename": "BIOMD0000000113_url.xml",
+    "bytes": 19133,
+    "sha256": "1ada6f506e5faf011c9ee091c5aeeab2f23979998856f4464564b1414f9dcadc"
+  },
+  {
+    "biomodel_id": "BIOMD0000000114",
+    "title": "Somogyi1990_CaOscillations",
+    "filename": "BIOMD0000000114_url.xml",
+    "bytes": 13875,
+    "sha256": "d204c94b92c96e93763b558d94ac816c0b877d0d82c44c35e7bd3df3298405a0"
+  },
+  {
+    "biomodel_id": "BIOMD0000000115",
+    "title": "Somogyi1990_CaOscillations_SingleCaSpike",
+    "filename": "BIOMD0000000115_url.xml",
+    "bytes": 14770,
+    "sha256": "2c44ee9da4972f7e8030cb3f16b194151ff12217e67fa2366b2987f22edb246a"
+  },
+  {
+    "biomodel_id": "BIOMD0000000116",
+    "title": "McClean2007_CrossTalk",
+    "filename": "BIOMD0000000116_url.xml",
+    "bytes": 26156,
+    "sha256": "918bf3943e65d713dbe61cf16b7ba864c196ad7b3306459f307d53107098a071"
+  },
+  {
+    "biomodel_id": "BIOMD0000000117",
+    "title": "Dupont1991_CaOscillation",
+    "filename": "BIOMD0000000117_url.xml",
+    "bytes": 18972,
+    "sha256": "3c550851f2adfeeaed48bb752754581b904241dc6977d1fd51b7b1314b764851"
+  },
+  {
+    "biomodel_id": "BIOMD0000000118",
+    "title": "Golomb2006_SomaticBursting",
+    "filename": "BIOMD0000000118_url.xml",
+    "bytes": 19130,
+    "sha256": "52b02f3c0149f6963ab2198e0d54ec7819822f157056090b82dfb8bfc671e515"
+  },
+  {
+    "biomodel_id": "BIOMD0000000119",
+    "title": "Golomb2006_SomaticBursting_nonzero[Ca]",
+    "filename": "BIOMD0000000119_url.xml",
+    "bytes": 25020,
+    "sha256": "1d3306ddceb26a0a6fd102a8c91f83ed8755d67c4780771bccb43945bb5a54b2"
+  },
+  {
+    "biomodel_id": "BIOMD0000000120",
+    "title": "Chan2004_TCell_receptor_activation",
+    "filename": "BIOMD0000000120_url.xml",
+    "bytes": 21055,
+    "sha256": "92b360078a78e0d7574e3f29e2b20cfa0d7130b35087d98012bd67e20192d146"
+  },
+  {
+    "biomodel_id": "BIOMD0000000121",
+    "title": "Clancy2001_Kchannel",
+    "filename": "BIOMD0000000121_url.xml",
+    "bytes": 28003,
+    "sha256": "c64ef169d440bfbe19f6c17d16ac1949f3ad9003c4b39d8167f32f7630d73374"
+  },
+  {
+    "biomodel_id": "BIOMD0000000122",
+    "title": "Fisher2006_Ca_Oscillation_dpdnt_NFAT_dynamics",
+    "filename": "BIOMD0000000122_url.xml",
+    "bytes": 47674,
+    "sha256": "cbc7c4d9435f86daf9e2e8e74e226593539a7e2c21ec50c62aeca1d638f4f752"
+  },
+  {
+    "biomodel_id": "BIOMD0000000123",
+    "title": "Fisher2006_NFAT_Activation",
+    "filename": "BIOMD0000000123_url.xml",
+    "bytes": 42838,
+    "sha256": "7fef6a2977b776c7736cf81dd8784cfd772091a5a659e523b57f8344f8b92f46"
+  },
+  {
+    "biomodel_id": "BIOMD0000000124",
+    "title": "Wu2006_K+Channel",
+    "filename": "BIOMD0000000124_url.xml",
+    "bytes": 35877,
+    "sha256": "882bfc4ca2ac78a3fa10928c43583e7c1de60cc330020da7be47b040a83707b3"
+  },
+  {
+    "biomodel_id": "BIOMD0000000125",
+    "title": "Komarova2005_TheoreticalFramework_BasicArchitecture",
+    "filename": "BIOMD0000000125_url.xml",
+    "bytes": 17276,
+    "sha256": "6a3f0eeb14227e3e4a2c09db99f35585f0bd618a98e1416e78b65aec32476e6e"
+  },
+  {
+    "biomodel_id": "BIOMD0000000126",
+    "title": "Clancy2002_CardiacSodiumChannel_WT",
+    "filename": "BIOMD0000000126_url.xml",
+    "bytes": 42615,
+    "sha256": "059d49225ecfeebe468985d8db802f517488ecb6e66ea876a1eccc1e4f1a37ec"
+  }
+]

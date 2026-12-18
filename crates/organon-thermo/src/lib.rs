@@ -315,11 +315,7 @@ mod tests {
         }
 
         // Acyclic cascade: A -> B -> C (strictly decreasing chemical potential μ_A > μ_B > μ_C)
-        let cascade = vec![
-            vec![q(-1), q(0)],
-            vec![q(1), q(-1)],
-            vec![q(0), q(1)],
-        ];
+        let cascade = vec![vec![q(-1), q(0)], vec![q(1), q(-1)], vec![q(0), q(1)]];
         match decide_second_law_exact(&cascade) {
             FarkasThermoVerdict::ThermodynamicallyConsistent {
                 chemical_potentials_mu,
@@ -333,6 +329,83 @@ mod tests {
                 assert!(mu[2] - mu[1] < 0);
             }
             other => panic!("Expected thermodynamic consistency, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn open_system_exchange_reactions_do_not_trigger_false_perpetual_motion() {
+        use organon_ir::{Compartment, Reaction, Species, SpeciesRole, StoichTerm};
+        let mut compartments = BTreeMap::new();
+        compartments.insert(
+            "cell".into(),
+            Compartment {
+                id: "cell".into(),
+                size: BigRational::from_integer(1.into()),
+                constant: true,
+                units: None,
+            },
+        );
+        // Open system: inflow ∅ -> X and outflow X -> ∅ (exchange reactions, NOT a closed futile cycle!)
+        let model = ScientificModel {
+            id: "open_inflow_outflow".into(),
+            name: None,
+            compartments,
+            global_parameters: BTreeMap::new(),
+            global_parameter_units: BTreeMap::new(),
+            unit_definitions: BTreeMap::new(),
+            species: vec![Species {
+                id: "X".into(),
+                name: None,
+                compartment: "cell".into(),
+                role: SpeciesRole::Dynamic,
+                has_only_substance_units: false,
+                initial_value: None,
+                substance_units: None,
+            }],
+            reactions: vec![
+                Reaction {
+                    id: "inflow".into(),
+                    reversible: false,
+                    reactants: vec![],
+                    products: vec![StoichTerm {
+                        species_id: "X".into(),
+                        stoichiometry: BigRational::from_integer(1.into()),
+                    }],
+                    kinetic_law: None,
+                    local_parameters: BTreeMap::new(),
+                    local_parameter_units: BTreeMap::new(),
+                },
+                Reaction {
+                    id: "outflow".into(),
+                    reversible: false,
+                    reactants: vec![StoichTerm {
+                        species_id: "X".into(),
+                        stoichiometry: BigRational::from_integer(1.into()),
+                    }],
+                    products: vec![],
+                    kinetic_law: None,
+                    local_parameters: BTreeMap::new(),
+                    local_parameter_units: BTreeMap::new(),
+                },
+            ],
+            rules: vec![],
+            has_rules: false,
+            has_events: false,
+            has_delays: false,
+            has_stoichiometry_math: false,
+            non_integer_stoich_warnings: vec![],
+            function_definitions_inlined: 0,
+        };
+        match audit_model_second_law(&model) {
+            FarkasThermoVerdict::ThermodynamicallyConsistent {
+                internal_irrev_count,
+                exchange_irrev_skipped,
+                ..
+            } => {
+                assert_eq!(internal_irrev_count, 0);
+                assert_eq!(exchange_irrev_skipped, 2);
+            }
+            other => panic!("Open system falsely flagged as futile cycle: {:?}", other),
         }
     }
 }

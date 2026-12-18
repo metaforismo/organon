@@ -20,6 +20,7 @@ Use this skill whenever asked to verify, audit, falsify, or repair a biological 
 
 ## Non-Negotiable Rules
 
-- Never emit `Float`, `sorry`, `admit`, `native_decide`, `unsafe`, `partial`, `opaque`, `axiom`, or `set_option` inside Lean proofs.
+- Never emit `Float`, `sorry`, `admit`, `native_decide`, `unsafe`, `partial`, `opaque`, `axiom`, `r#"..."#`, `s!"..."`, or `set_option` inside Lean proofs.
 - Never declare a model oscillation-free if `ambiguous_jacobian_edges > 0` without respecting the conservative dual-edge interaction graph.
 - Always report the BLAKE3 digest of every `.orgnc` certificate and the exact axiom set (`propext`, `Classical.choice`, `Quot.sound`).
+- **Break-to-Prove Verification Rule:** A specification, contract, or test suite can be too weak and still pass. Before declaring any code, theorem contract, or scientific repair complete, deliberately introduce plausible bugs (e.g., flip a sign, pass a vacuous zero vector, omit sensor uncertainty, drop a reaction partition) one at a time and verify that the Lean kernel or test suite refuses every single mutant. If any mutant survives, strengthen the contract/test, restore the clean implementation, and report what was caught.

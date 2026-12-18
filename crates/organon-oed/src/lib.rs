@@ -104,10 +104,14 @@ where
         let is_better = match &best {
             None => true,
             Some(curr) => {
-                (candidate.worst_case_hypotheses_falsified, candidate.separated_pairs)
-                    > (curr.worst_case_hypotheses_falsified, curr.separated_pairs)
-                    || ((candidate.worst_case_hypotheses_falsified, candidate.separated_pairs)
-                        == (curr.worst_case_hypotheses_falsified, curr.separated_pairs)
+                (
+                    candidate.worst_case_hypotheses_falsified,
+                    candidate.separated_pairs,
+                ) > (curr.worst_case_hypotheses_falsified, curr.separated_pairs)
+                    || ((
+                        candidate.worst_case_hypotheses_falsified,
+                        candidate.separated_pairs,
+                    ) == (curr.worst_case_hypotheses_falsified, curr.separated_pairs)
                         && candidate.information_per_cost > curr.information_per_cost)
             }
         };
@@ -154,5 +158,26 @@ mod tests {
         assert_eq!(plan.best_experiment_id, "exp_discrim");
         assert_eq!(plan.worst_case_hypotheses_falsified, 2);
         assert_eq!(plan.separated_pairs, 3);
+    }
+
+    #[test]
+    fn oed_accounts_for_sensor_half_width_overlap_on_knife_edge_intervals() {
+        // Raw predictions [0.0, 0.1] and [0.3, 0.4] are disjoint (gap = 0.2),
+        // BUT with sensor_half_width = 0.15, inflated intervals overlap (2*0.15 = 0.30 > 0.20),
+        // so worst_case_hypotheses_falsified MUST be 0 (not 1!).
+        let hyps = vec!["H1".into(), "H2".into()];
+        let exps = vec![ExperimentCandidate {
+            experiment_id: "noisy_sensor".into(),
+            control_description: "Noisy fluorescence assay".into(),
+            lab_cost: 1.0,
+            sensor_half_width: 0.15,
+        }];
+        let plan = design_optimal_falsification_experiment(&hyps, &exps, |h, _| match h {
+            "H1" => Interval::new(0.0, 0.1),
+            _ => Interval::new(0.3, 0.4),
+        })
+        .unwrap();
+        assert_eq!(plan.worst_case_hypotheses_falsified, 0);
+        assert_eq!(plan.separated_pairs, 0);
     }
 }

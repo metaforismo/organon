@@ -44,14 +44,16 @@ jobs:
         with:
           components: clippy, rustfmt
           targets: wasm32-unknown-unknown
-      - name: Strict Clippy (0 warnings)
-        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Strict Formatting & Clippy (0 warnings)
+        run: |
+          cargo fmt --all -- --check
+          cargo clippy --workspace --all-targets -- -D warnings
       - name: Workspace Unit & Integration Tests
         run: cargo test --workspace
-      - name: Verify 100% Red-Team RLVR Exploit Block Rate (27/27)
+      - name: Verify 100% Red-Team RLVR Exploit Block Rate (36/36)
         run: cargo test -p organon-eval --test redteam -- --nocapture
-      - name: Verify WASM Browser Target
-        run: cargo check -p organon-wasm --target wasm32-unknown-unknown
+      - name: Verify Release WASM Browser Target
+        run: cargo build --release -p organon-wasm --target wasm32-unknown-unknown
 
   e2e-demos-and-sdk:
     name: End-to-End BioModels, Physics, Discovery & Python SDK
@@ -83,8 +85,9 @@ jobs:
             --lean-dir lean
           ./target/debug/organon verify-cert /tmp/biophys.orgnc
           ./target/debug/organon export-antt /tmp/biophys.orgnc > /tmp/biophys.antt
-      - name: Run Demo 3 (Autonomous Discovery + Live RLVR) & organon_gym SDK Tests
+      - name: Run Demo 3 (Autonomous Discovery + Live RLVR), Mutation Audit (14/14) & organon_gym SDK Tests
         run: |
           export PATH="$HOME/.elan/bin:$PATH"
           python3 demos/discovery/run_discovery_demo.py
           PYTHONPATH=python/organon_gym python3 python/organon_gym/tests/test_organon_gym.py
+          python3 scripts/mutation_audit.py

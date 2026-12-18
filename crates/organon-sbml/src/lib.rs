@@ -110,13 +110,7 @@ pub fn parse_sbml(xml: &str) -> Result<ScientificModel, SbmlError> {
                 let tag = String::from_utf8_lossy(e.local_name().as_ref()).to_string();
                 let attrs = read_attrs(e);
                 if in_math {
-                    handle_math_open(
-                        &tag,
-                        &attrs,
-                        &mut math_stack,
-                        &mut active_leaf,
-                        &mut model,
-                    );
+                    handle_math_open(&tag, &attrs, &mut math_stack, &mut active_leaf, &mut model);
                 } else {
                     handle_sbml_open(
                         &tag,
@@ -170,12 +164,7 @@ pub fn parse_sbml(xml: &str) -> Result<ScientificModel, SbmlError> {
                     match tag.as_str() {
                         "ci" | "cn" => {
                             if let Some((leaf_tag, cn_type, parts)) = active_leaf.take() {
-                                finish_leaf(
-                                    &leaf_tag,
-                                    cn_type.as_deref(),
-                                    &parts,
-                                    &mut math_stack,
-                                );
+                                finish_leaf(&leaf_tag, cn_type.as_deref(), &parts, &mut math_stack);
                             }
                         }
                         "bvar" => {
@@ -329,7 +318,8 @@ fn handle_sbml_open(
             }
         }
         "unit" if *section == Section::UnitDef => {
-            if let (Some((_, ref mut acc)), Some(kind)) = (current_unit_def.as_mut(), attrs.get("kind"))
+            if let (Some((_, ref mut acc)), Some(kind)) =
+                (current_unit_def.as_mut(), attrs.get("kind"))
             {
                 let scale: i16 = attrs
                     .get("scale")
@@ -459,10 +449,9 @@ fn handle_sbml_open(
                     .and_then(|v| parse_decimal_exact(v).ok())
                     .unwrap_or_else(num_rational::BigRational::one);
                 if !stoich_q.denom().is_one() {
-                    model.non_integer_stoich_warnings.push(format!(
-                        "{}:{} stoich={}",
-                        rxn.id, sp, stoich_q
-                    ));
+                    model
+                        .non_integer_stoich_warnings
+                        .push(format!("{}:{} stoich={}", rxn.id, sp, stoich_q));
                 }
                 let term = StoichTerm {
                     species_id: sp.clone(),
@@ -509,6 +498,10 @@ fn handle_math_open(
     active_leaf: &mut Option<(String, Option<String>, Vec<String>)>,
     model: &mut ScientificModel,
 ) {
+    if tag == "piecewise" {
+        stack.push(MathFrame::Piecewise);
+        return;
+    }
     if matches!(stack.last(), Some(MathFrame::Piecewise)) {
         return;
     }
@@ -567,12 +560,7 @@ fn handle_math_empty(
     }
 }
 
-fn finish_leaf(
-    leaf_tag: &str,
-    cn_type: Option<&str>,
-    parts: &[String],
-    stack: &mut [MathFrame],
-) {
+fn finish_leaf(leaf_tag: &str, cn_type: Option<&str>, parts: &[String], stack: &mut [MathFrame]) {
     if matches!(stack.last(), Some(MathFrame::Piecewise)) {
         return;
     }
@@ -660,20 +648,28 @@ fn build_raw_apply(
             }
         }
         Some("divide") if args.len() == 2 => {
-            let b = args.pop().unwrap();
-            let a = args.pop().unwrap();
-            RawMathExpr::Div(Box::new(a), Box::new(b))
+            if let (Some(b), Some(a)) = (args.pop(), args.pop()) {
+                RawMathExpr::Div(Box::new(a), Box::new(b))
+            } else {
+                RawMathExpr::Core(MathExpr::Unknown("divide".to_string()))
+            }
         }
         Some("power") if args.len() == 2 => {
-            let b = args.pop().unwrap();
-            let a = args.pop().unwrap();
-            RawMathExpr::Pow(Box::new(a), Box::new(b))
+            if let (Some(b), Some(a)) = (args.pop(), args.pop()) {
+                RawMathExpr::Pow(Box::new(a), Box::new(b))
+            } else {
+                RawMathExpr::Core(MathExpr::Unknown("power".to_string()))
+            }
         }
-        Some("exp") if args.len() == 1 => RawMathExpr::Exp(Box::new(args.pop().unwrap())),
-        Some("ln") if args.len() == 1 => RawMathExpr::Ln(Box::new(args.pop().unwrap())),
-        other => RawMathExpr::Core(MathExpr::Unknown(
-            other.unwrap_or("unknown_op").to_string(),
-        )),
+        Some("exp") if args.len() == 1 => match args.pop() {
+            Some(a) => RawMathExpr::Exp(Box::new(a)),
+            None => RawMathExpr::Core(MathExpr::Unknown("exp".to_string())),
+        },
+        Some("ln") if args.len() == 1 => match args.pop() {
+            Some(a) => RawMathExpr::Ln(Box::new(a)),
+            None => RawMathExpr::Core(MathExpr::Unknown("ln".to_string())),
+        },
+        other => RawMathExpr::Core(MathExpr::Unknown(other.unwrap_or("unknown_op").to_string())),
     }
 }
 

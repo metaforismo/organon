@@ -17,6 +17,12 @@ abbrev SparseRxn := SparseCol
 abbrev isSparseConservationCert (n : Nat) (rxns : List SparseRxn) (cTree : NatBST Int) : Bool :=
   isConservationCert n rxns cTree
 
+theorem isSparseConservationCert_append (n : Nat) (c1 c2 : List SparseRxn) (cTree : NatBST Int)
+    (h1 : isSparseConservationCert n c1 cTree = true)
+    (h2 : isSparseConservationCert n c2 cTree = true) :
+    isSparseConservationCert n (c1 ++ c2) cTree = true :=
+  isConservationCert_append n c1 c2 cTree h1 h2
+
 /-- Universal sparse CRNT conservation theorem: holds for EVERY kinetic law `v : Nat → Int`. -/
 theorem sparse_conservation_for_all_kinetics
     (n : Nat) (rxns : List SparseRxn) (cTree : NatBST Int)

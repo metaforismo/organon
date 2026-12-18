@@ -137,6 +137,9 @@ pub fn verify_bundle_independent(bundle: &OrganonBundle) -> Result<(), String> {
             conservation_vec,
         } => {
             let c_map = parse_sparse_map(conservation_vec, *n_dynamic)?;
+            if !c_map.values().any(|v| !v.is_zero()) {
+                return Err("TRIVIAL_ZERO_CONSERVATION_VECTOR".to_string());
+            }
             for (r_idx, rxn) in sparse_rxns.iter().enumerate() {
                 let mut dot = BigInt::zero();
                 for (s, nu_str) in rxn {
@@ -172,7 +175,10 @@ pub fn verify_bundle_independent(bundle: &OrganonBundle) -> Result<(), String> {
                     }
                 }
                 if !dg.is_negative() {
-                    return Err(format!("SECOND_LAW_CERT_FAILED in rxn {}: dG={}", r_idx, dg));
+                    return Err(format!(
+                        "SECOND_LAW_CERT_FAILED in rxn {}: dG={}",
+                        r_idx, dg
+                    ));
                 }
             }
             Ok(())
@@ -253,6 +259,9 @@ pub fn verify_bundle_independent(bundle: &OrganonBundle) -> Result<(), String> {
             Ok(())
         }
         CertificatePayload::BuckinghamPi { quantities } => {
+            if !quantities.iter().any(|(_, exp)| *exp != 0) {
+                return Err("TRIVIAL_ZERO_EXPONENTS".to_string());
+            }
             let mut acc = [0i128; 7];
             for (dims, exp) in quantities {
                 for d in 0..7 {
@@ -350,7 +359,9 @@ pub fn verify_bundle_independent(bundle: &OrganonBundle) -> Result<(), String> {
                 return Err(format!("INVALID_RISK_DELTA: {}", risk_delta));
             }
             if !pred.disjoint(&meas) {
-                return Err("INTERVALS_NOT_DISJOINT: model is not falsified by measured CI".to_string());
+                return Err(
+                    "INTERVALS_NOT_DISJOINT: model is not falsified by measured CI".to_string(),
+                );
             }
             Ok(())
         }
@@ -370,7 +381,10 @@ pub fn export_bundle_to_antt(bundle: &OrganonBundle) -> String {
     out.push_str(&format!("-- Model ID       : {}\n", bundle.model_id));
     out.push_str(&format!("-- Schema         : {}\n", bundle.schema_version));
     out.push_str(&format!("-- TCB SHA-256    : {}\n", bundle.tcb_hash));
-    out.push_str(&format!("-- Content BLAKE3 : {}\n\n", bundle.content_blake3));
+    out.push_str(&format!(
+        "-- Content BLAKE3 : {}\n\n",
+        bundle.content_blake3
+    ));
 
     match &bundle.payload {
         CertificatePayload::SparseConservation {
@@ -414,7 +428,11 @@ pub fn export_bundle_to_antt(bundle: &OrganonBundle) -> String {
         other => {
             let kind = serde_json::to_value(other)
                 .ok()
-                .and_then(|v| v.get("kind").and_then(|k| k.as_str()).map(|s| s.to_string()))
+                .and_then(|v| {
+                    v.get("kind")
+                        .and_then(|k| k.as_str())
+                        .map(|s| s.to_string())
+                })
                 .unwrap_or_else(|| "Certificate".to_string());
             out.push_str(&format!(
                 "-- Certificate kind: {}\n\
@@ -592,5 +610,26 @@ mod tests {
             },
         );
         assert!(verify_bundle_independent(&fals_bundle).is_ok());
+
+        // 3. Vacuous zero-weight conservation & zero-exponent Buckingham Pi MUST be rejected!
+        let vacuous_cons = OrganonBundle::seal(
+            "vacuous_cons".into(),
+            "tcb_demo".into(),
+            CertificatePayload::SparseConservation {
+                n_dynamic: 2,
+                sparse_rxns: vec![vec![(0, "-1".into()), (1, "1".into())]],
+                conservation_vec: vec![(0, "0".into()), (1, "0".into())],
+            },
+        );
+        assert!(verify_bundle_independent(&vacuous_cons).is_err());
+
+        let vacuous_pi = OrganonBundle::seal(
+            "vacuous_pi".into(),
+            "tcb_demo".into(),
+            CertificatePayload::BuckinghamPi {
+                quantities: vec![([1, 0, -1, 0, 0, 0, 0], 0)],
+            },
+        );
+        assert!(verify_bundle_independent(&vacuous_pi).is_err());
     }
 }

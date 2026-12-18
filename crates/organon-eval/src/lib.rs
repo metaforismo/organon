@@ -102,7 +102,10 @@ impl WarmDaemonHandle {
             .map_err(|e| format!("Failed reading daemon readiness line: {}", e))?;
         if !ready_line.contains("\"ready\":true") {
             let _ = child.kill();
-            return Err(format!("Daemon failed to become ready: {}", ready_line.trim()));
+            return Err(format!(
+                "Daemon failed to become ready: {}",
+                ready_line.trim()
+            ));
         }
         Ok(Self {
             child,
@@ -204,7 +207,13 @@ impl OrganonAgentRuntime {
         }
 
         // Layer 2: BLAKE3 content-addressed proof cache
-        if let Some(mut hit) = self.cache.lock().unwrap().get(&key).cloned() {
+        if let Some(mut hit) = self
+            .cache
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&key)
+            .cloned()
+        {
             hit.cached = true;
             hit.latency_ms = start.elapsed().as_millis() as u64;
             return hit;
@@ -217,7 +226,7 @@ impl OrganonAgentRuntime {
             req.max_heartbeats,
         );
         let raw_resp = {
-            let mut map = self.daemons.lock().unwrap();
+            let mut map = self.daemons.lock().unwrap_or_else(|e| e.into_inner());
             if !map.contains_key(&daemon_key) {
                 match WarmDaemonHandle::spawn(
                     &self.lean_workspace,
@@ -242,21 +251,27 @@ impl OrganonAgentRuntime {
                                 col: None,
                                 error_kind: "DAEMON_SPAWN_ERROR".to_string(),
                                 message: err,
-                                repair_hint: "Run `cd lean && lake build OrganonKernel OrganonDaemon` first."
-                                    .to_string(),
+                                repair_hint:
+                                    "Run `cd lean && lake build OrganonKernel OrganonDaemon` first."
+                                        .to_string(),
                             }],
                         };
                     }
                 }
             }
-            let handle = map.get_mut(&daemon_key).unwrap();
-            handle.eval(&req.candidate_solution_name, &req.candidate_lean)
+            match map.get_mut(&daemon_key) {
+                Some(handle) => handle.eval(&req.candidate_solution_name, &req.candidate_lean),
+                None => Err("daemon handle missing after insert".to_string()),
+            }
         };
 
         let response = match raw_resp {
             Err(err) => {
                 // Drop broken daemon handle so next call respawns cleanly
-                self.daemons.lock().unwrap().remove(&daemon_key);
+                self.daemons
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .remove(&daemon_key);
                 AgentVerifyResponse {
                     status: "DAEMON_ERROR".to_string(),
                     reward: 0.0,
@@ -328,7 +343,10 @@ impl OrganonAgentRuntime {
             },
         };
 
-        self.cache.lock().unwrap().insert(key, response.clone());
+        self.cache
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(key, response.clone());
         response
     }
 }
@@ -400,8 +418,7 @@ pub fn generate_semantic_mutants(model: &ScientificModel) -> Vec<(String, Scient
 
         // Mutant 2: Perturb product stoichiometry by +1 (breaks exact stoichiometry)
         let mut m2 = model.clone();
-        m2.reactions[r_idx].products[0].stoichiometry +=
-            BigRational::from_integer(BigInt::from(1));
+        m2.reactions[r_idx].products[0].stoichiometry += BigRational::from_integer(BigInt::from(1));
         mutants.push((format!("perturb_stoich_in_{}", rxn.id), m2));
 
         // Mutant 3: Flip reactant to product (inverts stoichiometric sign)

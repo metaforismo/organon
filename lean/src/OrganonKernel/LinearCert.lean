@@ -159,6 +159,17 @@ def isConservationCert (n : Nat) (cols : List SparseCol) (cTree : NatBST Int) : 
     col.all (fun p => decide (p.1 < n)) &&
     decide (colDot (fun s => cTree.getD s 0) col = 0)
 
+/-- Compositional chunking lemma: proves a full conservation certificate by combining
+    independently `by decide`-verified reaction chunks, keeping Lean 4 elaboration & kernel
+    reduction O(chunk_size) even on 1,000+ reaction genome-scale networks. -/
+theorem isConservationCert_append (n : Nat) (c1 c2 : List SparseCol) (cTree : NatBST Int)
+    (h1 : isConservationCert n c1 cTree = true)
+    (h2 : isConservationCert n c2 cTree = true) :
+    isConservationCert n (c1 ++ c2) cTree = true := by
+  unfold isConservationCert at *
+  rw [List.all_append, h1, h2]
+  rfl
+
 private theorem dualFluxSum_zero_of_zero_dot (c : Nat → Int) (colsW : List (SparseCol × Int))
     (hZero : ∀ cw ∈ colsW, colDot c cw.1 = 0) :
     dualFluxSum c colsW = 0 := by
@@ -192,6 +203,28 @@ theorem conservation_for_all_kinetics
     exact of_decide_eq_true hpair.2
   rw [sparse_fubini_dot n (fun s => cTree.getD s 0) (applyWeights cols v 0) hB]
   exact dualFluxSum_zero_of_zero_dot _ _ hDot
+
+/-- Strengthened non-trivial conservation certificate: rules out the vacuous all-zero
+    vector `c = 0` by checking an explicit non-zero species witness `witnessIdx < n`. -/
+def isNonTrivialConservationCert (n : Nat) (cols : List SparseCol) (cTree : NatBST Int)
+    (witnessIdx : Nat) : Bool :=
+  isConservationCert n cols cTree &&
+  decide (witnessIdx < n) &&
+  decide (cTree.getD witnessIdx 0 ≠ 0)
+
+theorem nontrivial_conservation_for_all_kinetics
+    (n : Nat) (cols : List SparseCol) (cTree : NatBST Int) (witnessIdx : Nat)
+    (hCert : isNonTrivialConservationCert n cols cTree witnessIdx = true) :
+    (∀ v : Nat → Int,
+      sumFin n (fun i => cTree.getD i.val 0 * sparseMatVec (applyWeights cols v 0) i.val) = 0) ∧
+    (∃ i : Fin n, cTree.getD i.val 0 ≠ 0) := by
+  unfold isNonTrivialConservationCert at hCert
+  rw [Bool.and_eq_true, Bool.and_eq_true] at hCert
+  have hCons := hCert.1.1
+  have hLt : witnessIdx < n := of_decide_eq_true hCert.1.2
+  have hNz : cTree.getD witnessIdx 0 ≠ 0 := of_decide_eq_true hCert.2
+  exact ⟨fun v => conservation_for_all_kinetics n cols cTree hCons v,
+         ⟨⟨witnessIdx, hLt⟩, hNz⟩⟩
 
 -- ============================================================================
 -- PILLAR 2A: 2ND LAW OF THERMODYNAMICS (Farkas Dual — Zero Futile Cycles)
@@ -342,7 +375,12 @@ theorem futile_cycle_refutes_thermo_potential
 -- PILLAR 3: BUCKINGHAM Π / SCALE INVARIANCE (7 SI Base Dimensions)
 -- ============================================================================
 
+/-- Strengthened Buckingham Π certificate: verifies every axis index lies in `[0, 6]`,
+    at least one exponent is non-zero (ruling out the vacuous `x^0 = 1` group),
+    and all 7 SI base dimensions cancel exactly. -/
 def isBuckinghamPiCert (dimColsWithExponents : List (SparseCol × Int)) : Bool :=
+  dimColsWithExponents.all (fun cw => cw.1.all (fun p => decide (p.1 < 7))) &&
+  dimColsWithExponents.any (fun cw => decide (cw.2 ≠ 0)) &&
   (List.range 7).all fun d =>
     decide (sparseMatVec dimColsWithExponents d = 0)
 
@@ -352,7 +390,20 @@ theorem buckingham_pi_dimensionless
     ∀ d : Fin 7, sparseMatVec group d.val = 0 := by
   intro d
   unfold isBuckinghamPiCert at hCert
-  rw [List.all_eq_true] at hCert
-  exact of_decide_eq_true (hCert d.val (List.mem_range.mpr d.isLt))
+  rw [Bool.and_eq_true, Bool.and_eq_true] at hCert
+  have hDims := hCert.2
+  rw [List.all_eq_true] at hDims
+  exact of_decide_eq_true (hDims d.val (List.mem_range.mpr d.isLt))
+
+theorem buckingham_pi_nontrivial
+    (group : List (SparseCol × Int))
+    (hCert : isBuckinghamPiCert group = true) :
+    ∃ cw ∈ group, cw.2 ≠ 0 := by
+  unfold isBuckinghamPiCert at hCert
+  rw [Bool.and_eq_true, Bool.and_eq_true] at hCert
+  have hAny := hCert.1.2
+  rw [List.any_eq_true] at hAny
+  rcases hAny with ⟨cw, hmem, hdec⟩
+  exact ⟨cw, hmem, of_decide_eq_true hdec⟩
 
 end OrganonKernel.LinearCert

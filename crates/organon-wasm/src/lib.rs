@@ -110,7 +110,8 @@ pub fn compile_orgn_json(src: &str) -> String {
 pub fn verify_orgnc_json(raw: &str) -> String {
     if let Ok(bundle) = serde_json::from_str::<OrganonBundle>(raw) {
         return match verify_bundle_independent(&bundle) {
-            Ok(()) => json!({ "ok": true, "verified_count": 1, "blake3": bundle.content_blake3 }).to_string(),
+            Ok(()) => json!({ "ok": true, "verified_count": 1, "blake3": bundle.content_blake3 })
+                .to_string(),
             Err(e) => json!({ "ok": false, "error": e }).to_string(),
         };
     }

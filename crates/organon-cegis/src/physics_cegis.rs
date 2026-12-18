@@ -199,21 +199,37 @@ mod tests {
         let qs = vec![
             PhysicalQuantitySpec {
                 name: "m".into(),
-                dim: UnitDim { m: 1, ..Default::default() },
+                dim: UnitDim {
+                    m: 1,
+                    ..Default::default()
+                },
                 samples: ms,
             },
             PhysicalQuantitySpec {
                 name: "v".into(),
-                dim: UnitDim { l: 1, t: -1, ..Default::default() },
+                dim: UnitDim {
+                    l: 1,
+                    t: -1,
+                    ..Default::default()
+                },
                 samples: vs,
             },
             PhysicalQuantitySpec {
                 name: "c".into(),
-                dim: UnitDim { l: 1, t: -1, ..Default::default() },
+                dim: UnitDim {
+                    l: 1,
+                    t: -1,
+                    ..Default::default()
+                },
                 samples: cs,
             },
         ];
-        let energy_dim = UnitDim { m: 1, l: 2, t: -2, ..Default::default() };
+        let energy_dim = UnitDim {
+            m: 1,
+            l: 2,
+            t: -2,
+            ..Default::default()
+        };
         let hyps = synthesize_dimensional_physics_correction(&qs, energy_dim, &residuals, 7, 3);
         assert!(!hyps.is_empty());
         let best = &hyps[0];

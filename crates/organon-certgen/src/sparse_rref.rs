@@ -224,7 +224,12 @@ mod tests {
             vec![(0, BigInt::from(1)), (1, BigInt::from(-1))], // B
             vec![(1, BigInt::from(1)), (2, BigInt::from(-1))], // C
         ];
-        let viols = audit_wegscheider_detailed_balance(&ids, &rows, &[Some(2.0), Some(3.0), Some(5.0)], 1e-6);
+        let viols = audit_wegscheider_detailed_balance(
+            &ids,
+            &rows,
+            &[Some(2.0), Some(3.0), Some(5.0)],
+            1e-6,
+        );
         assert_eq!(viols.len(), 1);
         assert!((viols[0].exact_keq_product_mismatch - 30.0f64.ln()).abs() < 1e-9);
 

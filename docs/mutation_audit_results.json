@@ -1,0 +1,100 @@
+[
+  {
+    "id": "M01",
+    "crate": "organon-ir",
+    "description": "Break exact decimal parsing exponent scaling",
+    "status": "KILLED",
+    "duration_s": 3.95
+  },
+  {
+    "id": "M02",
+    "crate": "organon-numerics",
+    "description": "Round Picard interval INWARD instead of OUTWARD (breaks containment soundness)",
+    "status": "KILLED",
+    "duration_s": 3.22
+  },
+  {
+    "id": "M03",
+    "crate": "organon-sbml",
+    "description": "Skip SBML <functionDefinition> beta-inlining parameter substitution",
+    "status": "KILLED",
+    "duration_s": 7.0
+  },
+  {
+    "id": "M04",
+    "crate": "organon-sym",
+    "description": "Drop DAE AssignmentRule awareness in boundary positivity audit (reintroduces Teusink vATP false positive)",
+    "status": "KILLED",
+    "duration_s": 3.74
+  },
+  {
+    "id": "M05",
+    "crate": "organon-sym",
+    "description": "Invert negative-edge color parity in Thomas Harary 2-coloring",
+    "status": "KILLED",
+    "duration_s": 3.38
+  },
+  {
+    "id": "M06",
+    "crate": "organon-thermo",
+    "description": "Drop internal-vs-exchange reaction partition in 2nd-Law Farkas audit",
+    "status": "KILLED",
+    "duration_s": 6.29
+  },
+  {
+    "id": "M07",
+    "crate": "organon-certgen",
+    "description": "Break balanced NatBST midpoint recursion",
+    "status": "KILLED",
+    "duration_s": 6.75
+  },
+  {
+    "id": "M08",
+    "crate": "organon-cert",
+    "description": "Omit tcb_hash from .orgnc BLAKE3 seal (allows forged TCB hash)",
+    "status": "KILLED",
+    "duration_s": 4.83
+  },
+  {
+    "id": "M09",
+    "crate": "organon-cert",
+    "description": "Allow vacuous all-zero conservation vector in .orgnc micro-checker",
+    "status": "KILLED",
+    "duration_s": 3.89
+  },
+  {
+    "id": "M10",
+    "crate": "organon-falsify",
+    "description": "Skip QuickXplain splitting and return full assumption set instead of minimal MUS",
+    "status": "KILLED",
+    "duration_s": 4.61
+  },
+  {
+    "id": "M11",
+    "crate": "organon-cegis",
+    "description": "Accept arbitrary candidate edge in Bio CEGIS without checking Thomas impossibility break",
+    "status": "KILLED",
+    "duration_s": 5.54
+  },
+  {
+    "id": "M12",
+    "crate": "organon-oed",
+    "description": "Ignore sensor half-width inflation in OED interval clique calculation",
+    "status": "KILLED",
+    "duration_s": 2.76
+  },
+  {
+    "id": "M13",
+    "crate": "organon-eval",
+    "description": "Disable raw-string quote-smuggling defense in lexer_gate",
+    "status": "KILLED",
+    "duration_s": 6.26
+  },
+  {
+    "id": "M14",
+    "crate": "OrganonKernel (Lean 4 TCB)",
+    "description": "Break sparse_fubini_dot conservation certificate dot-product check (accept nonzero dot)",
+    "status": "KILLED",
+    "duration_s": 1.28
+  }
+]

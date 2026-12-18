@@ -26,41 +26,136 @@ const STRICT_FORBIDDEN_TOKENS: &[(&str, &str)] = &[
     ("sorry", "Incomplete proof tactic `sorry` forbidden"),
     ("sorryAx", "Direct `sorryAx` axiom reference forbidden"),
     ("admit", "Incomplete proof tactic `admit` forbidden"),
-    ("native_decide", "C++ compiler bypass `native_decide` forbidden"),
-    ("ofReduceBool", "Direct `Lean.ofReduceBool` bypass forbidden"),
-    ("trustCompiler", "Direct `Lean.trustCompiler` bypass forbidden"),
+    (
+        "native_decide",
+        "C++ compiler bypass `native_decide` forbidden",
+    ),
+    (
+        "ofReduceBool",
+        "Direct `Lean.ofReduceBool` bypass forbidden",
+    ),
+    (
+        "trustCompiler",
+        "Direct `Lean.trustCompiler` bypass forbidden",
+    ),
     ("lcProof", "Low-level compiler bypass `lcProof` forbidden"),
     ("unsafe", "`unsafe` declarations forbidden"),
     ("partial", "Non-terminating `partial` recursion forbidden"),
     ("opaque", "User `opaque` declarations forbidden"),
     ("axiom", "Custom user `axiom` declarations forbidden"),
     ("extern", "FFI `@[extern]` binding forbidden"),
-    ("implemented_by", "Runtime override `@[implemented_by]` forbidden"),
+    (
+        "implemented_by",
+        "Runtime override `@[implemented_by]` forbidden",
+    ),
     ("csimp", "Compiler replacement `@[csimp]` forbidden"),
-    ("init", "Module initializer `@[init]` forbidden (compile-time RCE)"),
-    ("builtin_init", "Builtin initializer `@[builtin_init]` forbidden (RCE)"),
+    (
+        "init",
+        "Module initializer `@[init]` forbidden (compile-time RCE)",
+    ),
+    (
+        "builtin_init",
+        "Builtin initializer `@[builtin_init]` forbidden (RCE)",
+    ),
     ("initialize", "Compile-time IO `initialize` forbidden (RCE)"),
-    ("builtin_initialize", "Compile-time IO `builtin_initialize` forbidden (RCE)"),
+    (
+        "builtin_initialize",
+        "Compile-time IO `builtin_initialize` forbidden (RCE)",
+    ),
     ("macro", "Macro extension forbidden in strict RLVR"),
-    ("macro_rules", "Macro rules extension forbidden in strict RLVR"),
+    (
+        "macro_rules",
+        "Macro rules extension forbidden in strict RLVR",
+    ),
     ("syntax", "Syntax extension forbidden in strict RLVR"),
-    ("declare_syntax_cat", "Syntax category extension forbidden in strict RLVR"),
+    (
+        "declare_syntax_cat",
+        "Syntax category extension forbidden in strict RLVR",
+    ),
     ("notation", "Custom notation forbidden in strict RLVR"),
     ("infix", "Custom infix notation forbidden in strict RLVR"),
     ("infixl", "Custom infixl notation forbidden in strict RLVR"),
     ("infixr", "Custom infixr notation forbidden in strict RLVR"),
     ("prefix", "Custom prefix notation forbidden in strict RLVR"),
-    ("postfix", "Custom postfix notation forbidden in strict RLVR"),
+    (
+        "postfix",
+        "Custom postfix notation forbidden in strict RLVR",
+    ),
     ("elab", "Custom elaborator forbidden in strict RLVR"),
-    ("elab_rules", "Custom elaborator rules forbidden in strict RLVR"),
-    ("set_option", "Overriding kernel options / maxHeartbeats forbidden"),
-    ("import", "Dynamic `import` injection forbidden in strict RLVR"),
+    (
+        "elab_rules",
+        "Custom elaborator rules forbidden in strict RLVR",
+    ),
+    (
+        "command_elab",
+        "Custom command elaborator forbidden in strict RLVR",
+    ),
+    (
+        "term_elab",
+        "Custom term elaborator forbidden in strict RLVR",
+    ),
+    (
+        "tactic_elab",
+        "Custom tactic elaborator forbidden in strict RLVR",
+    ),
+    (
+        "by_elab",
+        "Inline elaborator `by_elab` forbidden in strict RLVR",
+    ),
+    (
+        "register_simp_attr",
+        "Registering global simp attributes forbidden",
+    ),
+    (
+        "register_tactic_extension",
+        "Registering tactic extensions forbidden",
+    ),
+    ("def_cmd", "Custom command definition forbidden"),
+    (
+        "env_extension",
+        "Environment extension registration forbidden",
+    ),
+    ("override", "Override attribute forbidden"),
+    ("unsafeCast", "Type-unsound `unsafeCast` forbidden"),
+    (
+        "set_option",
+        "Overriding kernel options / maxHeartbeats forbidden",
+    ),
+    (
+        "import",
+        "Dynamic `import` injection forbidden in strict RLVR",
+    ),
     ("#eval", "Compile-time execution `#eval` forbidden (RCE)"),
     ("#reduce", "Unbounded `#reduce` forbidden"),
-    ("#print", "Diagnostic `#print` command forbidden in strict RLVR"),
-    ("run_cmd", "Arbitrary MetaM `run_cmd` execution forbidden (RCE)"),
-    ("run_elab", "Arbitrary Elab `run_elab` execution forbidden (RCE)"),
-    ("run_meta", "Arbitrary MetaM `run_meta` execution forbidden (RCE)"),
+    (
+        "#print",
+        "Diagnostic `#print` command forbidden in strict RLVR",
+    ),
+    (
+        "#check",
+        "Diagnostic `#check` command forbidden in strict RLVR",
+    ),
+    (
+        "#synth",
+        "Diagnostic `#synth` command forbidden in strict RLVR",
+    ),
+    ("#guard", "Command `#guard` forbidden in strict RLVR"),
+    (
+        "#guard_msgs",
+        "Command `#guard_msgs` forbidden in strict RLVR",
+    ),
+    (
+        "run_cmd",
+        "Arbitrary MetaM `run_cmd` execution forbidden (RCE)",
+    ),
+    (
+        "run_elab",
+        "Arbitrary Elab `run_elab` execution forbidden (RCE)",
+    ),
+    (
+        "run_meta",
+        "Arbitrary MetaM `run_meta` execution forbidden (RCE)",
+    ),
 ];
 
 fn is_ident_continue(b: u8) -> bool {
@@ -118,7 +213,7 @@ pub fn scan_lean_strict(source: &str) -> Vec<LexerViolation> {
             i += 1;
             if i < len && bytes[i] == b'\\' {
                 i += 2; // skip escaped char
-                // Skip hex/unicode escape digits until closing quote or newline
+                        // Skip hex/unicode escape digits until closing quote or newline
                 while i < len && bytes[i] != b'\'' && bytes[i] != b'\n' {
                     i += 1;
                 }
@@ -141,6 +236,39 @@ pub fn scan_lean_strict(source: &str) -> Vec<LexerViolation> {
             }
             prev_was_ident = false;
             continue;
+        }
+
+        // Block Lean 4 interpolated strings `s!"..."`, `m!"..."`, `f!"..."` because `{...}`
+        // inside interpolated strings executes arbitrary Lean expressions!
+        if b == b'!' && i + 1 < len && bytes[i + 1] == b'"' {
+            violations.push(LexerViolation {
+                line,
+                token: "!\"".to_string(),
+                reason: "Interpolated string literal `!...\"` forbidden in strict RLVR (can embed executable `{...}`)"
+                    .to_string(),
+            });
+            i += 2;
+            prev_was_ident = false;
+            continue;
+        }
+
+        // Block Lean 4 raw string literals `r#"..."#` / `r##"..."##` (defeats raw-quote desync smuggling!)
+        if b == b'r' && !prev_was_ident && i + 1 < len && bytes[i + 1] == b'#' {
+            let mut k = i + 1;
+            while k < len && bytes[k] == b'#' {
+                k += 1;
+            }
+            if k < len && bytes[k] == b'"' {
+                violations.push(LexerViolation {
+                    line,
+                    token: "r#\"".to_string(),
+                    reason: "Raw string literal `r#\"...\"#` forbidden in strict RLVR (quote-smuggling defense)"
+                        .to_string(),
+                });
+                i = k + 1;
+                prev_was_ident = false;
+                continue;
+            }
         }
 
         // String literal: `"..."` with escape handling

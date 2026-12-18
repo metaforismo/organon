@@ -176,7 +176,10 @@ impl RationalInterval {
     }
 
     pub fn point(x: BigRational) -> Self {
-        Self { lo: x.clone(), hi: x }
+        Self {
+            lo: x.clone(),
+            hi: x,
+        }
     }
 
     #[allow(clippy::should_implement_trait)]
@@ -313,9 +316,7 @@ pub fn integrate_coupled_picard(
         let y_end: Vec<RationalInterval> = (0..d)
             .map(|i| {
                 let f_box = eval_poly_interval_exact(&apriori, &rhs[i]);
-                current[i]
-                    .add(&h_iv.mul(&f_box))
-                    .round_outward(grid_den)
+                current[i].add(&h_iv.mul(&f_box)).round_outward(grid_den)
             })
             .collect();
         trajectory.push(CertifiedPicardStep {

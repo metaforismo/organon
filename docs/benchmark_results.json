@@ -1,0 +1,38 @@
+{
+  "daemon_rlvr_latency": {
+    "n_proofs": 40,
+    "cold_start_ms": 623,
+    "warm_uncached_p50_ms": 37.66,
+    "warm_uncached_p95_ms": 41.97,
+    "warm_uncached_p99_ms": 51.1,
+    "warm_uncached_mean_ms": 38.44,
+    "blake3_cache_p50_ms": 0.5,
+    "blake3_cache_p95_ms": 0.901
+  },
+  "scale_500_species": {
+    "species": 500,
+    "reactions": 450,
+    "conservation_laws": 50,
+    "orgnc_certs_verified": 52,
+    "rust_full_audit_and_certgen_ms": 1524.01,
+    "orgnc_microchecker_ms": 44.62,
+    "lean4_kernel_verify_all_50_laws_s": 109.33
+  },
+  "biomodels_125_parallel_scaling": {
+    "1_threads": {
+      "models": 125,
+      "wall_s": 0.609,
+      "models_per_sec": 205.2
+    },
+    "4_threads": {
+      "models": 125,
+      "wall_s": 0.196,
+      "models_per_sec": 636.4
+    },
+    "8_threads": {
+      "models": 125,
+      "wall_s": 0.167,
+      "models_per_sec": 749.5
+    }
+  }
+}

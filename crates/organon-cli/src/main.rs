@@ -34,7 +34,7 @@ use std::process::Command;
 #[derive(Parser)]
 #[command(
     name = "organon",
-    version = "0.8.0",
+    version = "0.9.0",
     about = "Formal compiler of falsifiable science: SBML/.orgn audit, kernel-agnostic .orgnc certificates, Lean 4 / AnTT export, CEGIS discovery & RLVR gate."
 )]
 struct Cli {
@@ -60,11 +60,14 @@ enum Commands {
         #[arg(long, default_value_t = false)]
         json: bool,
     },
-    /// Batch-audit every SBML (.xml) file inside a directory and emit a structured JSON report.
+    /// Batch-audit every SBML (.xml) file inside a directory in parallel across CPU cores and emit a structured JSON report.
     AuditDir {
         dir_path: PathBuf,
         #[arg(long)]
         out_json: Option<PathBuf>,
+        /// Number of worker threads (defaults to available CPU parallelism).
+        #[arg(long)]
+        threads: Option<usize>,
     },
     /// Compile and verify a unified declarative .orgn specification into .orgnc + Lean 4.
     Compile {
@@ -141,7 +144,12 @@ fn compute_tcb_hash(kernel_dir: &Path) -> String {
     let mut hasher = Sha256::new();
     for f in files {
         if let Ok(bytes) = fs::read(&f) {
-            hasher.update(f.file_name().unwrap_or_default().to_string_lossy().as_bytes());
+            hasher.update(
+                f.file_name()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .as_bytes(),
+            );
             hasher.update(b":");
             hasher.update(&bytes);
             hasher.update(b"\n");
@@ -283,7 +291,7 @@ fn audit_sbml_file(
                 if lean_combined.is_empty() {
                     let mu_bi: Vec<(usize, BigInt)> = mu_sparse
                         .iter()
-                        .map(|(i, s)| (*i, s.parse::<BigInt>().unwrap()))
+                        .filter_map(|(i, s)| s.parse::<BigInt>().ok().map(|v| (*i, v)))
                         .collect();
                     lean_combined.push_str(&emit_thermo_potential_module(
                         &model.id,
@@ -293,7 +301,11 @@ fn audit_sbml_file(
                     ));
                 }
             }
-            ("CONSISTENT".to_string(), internal_irrev_count, exchange_irrev_skipped)
+            (
+                "CONSISTENT".to_string(),
+                internal_irrev_count,
+                exchange_irrev_skipped,
+            )
         }
         FarkasThermoVerdict::FutileCycleDetected {
             flux_counterexample_v,
@@ -384,11 +396,16 @@ fn audit_sbml_file(
     Ok((summary, bundles, lean_combined))
 }
 
-fn run_lean_file_check(lean_dir: &Path, lean_file: &Path) -> Result<(), Box<dyn std::error::Error>> {
+fn run_lean_file_check(
+    lean_dir: &Path,
+    lean_file: &Path,
+) -> Result<(), Box<dyn std::error::Error>> {
     let abs_file = fs::canonicalize(lean_file)?;
     let status = Command::new("lake")
         .current_dir(lean_dir)
-        .args(["env", "lean", abs_file.to_str().unwrap()])
+        .arg("env")
+        .arg("lean")
+        .arg(&abs_file)
         .status()?;
     if !status.success() {
         return Err(format!("Lean 4 kernel rejected certificate {}", lean_file.display()).into());
@@ -464,7 +481,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             if json {
                 println!("{}", serde_json::to_string_pretty(&summary)?);
             } else {
-                println!("Model            : {} ({})", summary.model_id, summary.model_class);
+                println!(
+                    "Model            : {} ({})",
+                    summary.model_id, summary.model_class
+                );
                 println!(
                     "Network          : {} species ({} dynamic) | {} reactions | {} fnDefs inlined",
                     summary.total_species,
@@ -472,7 +492,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     summary.reactions,
                     summary.function_definitions_inlined
                 );
-                println!("Conservation     : {} exact laws", summary.conservation_laws);
+                println!(
+                    "Conservation     : {} exact laws",
+                    summary.conservation_laws
+                );
                 for (i, eq) in summary.conservation_equations.iter().enumerate() {
                     println!("  [C{}] {}", i, eq);
                 }
@@ -501,7 +524,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
             }
         }
-        Commands::AuditDir { dir_path, out_json } => {
+        Commands::AuditDir {
+            dir_path,
+            out_json,
+            threads,
+        } => {
             let mut xmls = Vec::new();
             for entry in fs::read_dir(&dir_path)? {
                 let p = entry?.path();
@@ -511,19 +538,63 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             xmls.sort();
             let tcb_hash = compute_tcb_hash(Path::new("lean/src/OrganonKernel"));
-            let mut results = Vec::new();
-            for p in xmls {
-                match audit_sbml_file(&p, &tcb_hash) {
-                    Ok((summary, _, _)) => results.push(summary),
-                    Err(e) => eprintln!("Skipping {}: {}", p.display(), e),
+            let n_workers = threads
+                .unwrap_or_else(|| {
+                    std::thread::available_parallelism()
+                        .map(|n| n.get())
+                        .unwrap_or(4)
+                })
+                .clamp(1, xmls.len().max(1));
+
+            let next_idx = std::sync::atomic::AtomicUsize::new(0);
+            let collected = std::sync::Mutex::new(Vec::<(usize, ModelAuditSummary)>::new());
+            let errors = std::sync::Mutex::new(Vec::<String>::new());
+
+            std::thread::scope(|scope| {
+                for _ in 0..n_workers {
+                    let xmls_ref = &xmls;
+                    let tcb_ref = &tcb_hash;
+                    let next_ref = &next_idx;
+                    let col_ref = &collected;
+                    let err_ref = &errors;
+                    scope.spawn(move || loop {
+                        let i = next_ref.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        if i >= xmls_ref.len() {
+                            break;
+                        }
+                        let p = &xmls_ref[i];
+                        match audit_sbml_file(p, tcb_ref) {
+                            Ok((summary, _, _)) => {
+                                col_ref
+                                    .lock()
+                                    .unwrap_or_else(|e| e.into_inner())
+                                    .push((i, summary));
+                            }
+                            Err(e) => {
+                                err_ref
+                                    .lock()
+                                    .unwrap_or_else(|e| e.into_inner())
+                                    .push(format!("Skipping {}: {}", p.display(), e));
+                            }
+                        }
+                    });
                 }
+            });
+
+            for msg in errors.into_inner().unwrap_or_else(|e| e.into_inner()) {
+                eprintln!("{}", msg);
             }
+            let mut indexed = collected.into_inner().unwrap_or_else(|e| e.into_inner());
+            indexed.sort_by_key(|(i, _)| *i);
+            let results: Vec<ModelAuditSummary> = indexed.into_iter().map(|(_, s)| s).collect();
+
             let rendered = serde_json::to_string_pretty(&results)?;
             if let Some(out) = out_json {
                 fs::write(&out, &rendered)?;
                 println!(
-                    "Audited {} models -> wrote {}",
+                    "Audited {} models across {} thread(s) -> wrote {}",
                     results.len(),
+                    n_workers,
                     out.display()
                 );
             } else {
@@ -619,8 +690,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         Commands::Falsify { spec_json } => {
             let v: serde_json::Value = serde_json::from_str(&fs::read_to_string(&spec_json)?)?;
-            let exp_lo = v["experimental_lo"].as_f64().ok_or("Missing experimental_lo")?;
-            let exp_hi = v["experimental_hi"].as_f64().ok_or("Missing experimental_hi")?;
+            let exp_lo = v["experimental_lo"]
+                .as_f64()
+                .ok_or("Missing experimental_lo")?;
+            let exp_hi = v["experimental_hi"]
+                .as_f64()
+                .ok_or("Missing experimental_hi")?;
             let delta = v.get("risk_delta").and_then(|x| x.as_f64()).unwrap_or(0.01);
             let mut ids = Vec::new();
             let mut iv_map = BTreeMap::new();
@@ -653,8 +728,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let mut exps = Vec::new();
             let mut preds = BTreeMap::new();
             for item in v["experiments"].as_array().ok_or("Missing experiments")? {
-                let eid = item["experiment_id"].as_str().ok_or("Missing experiment_id")?.to_string();
-                let desc = item["control_description"].as_str().unwrap_or("").to_string();
+                let eid = item["experiment_id"]
+                    .as_str()
+                    .ok_or("Missing experiment_id")?
+                    .to_string();
+                let desc = item["control_description"]
+                    .as_str()
+                    .unwrap_or("")
+                    .to_string();
                 let cost = item["lab_cost"].as_f64().unwrap_or(1.0);
                 let sigma = item["sensor_half_width"].as_f64().unwrap_or(0.05);
                 if let Some(pmap) = item["predictions"].as_object() {

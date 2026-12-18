@@ -31,76 +31,89 @@
     header .sub { color: var(--muted); font-size: 0.88rem; }
     .pill {
       display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 0.78rem;
-      font-weight: 600; border: 1px solid var(--border); background: var(--panel-2);
+      font-weight: 600; border: 1px solid var(--border); background: var(--panel-2); white-space: nowrap;
     }
     .pill.ok { color: var(--ok); border-color: #1f5c3a; }
     .pill.warn { color: var(--warn); border-color: #6b4710; }
     .pill.bad { color: var(--bad); border-color: #6b1f1f; }
-    main { max-width: 1240px; margin: 0 auto; padding: 24px 28px 60px; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin-bottom: 22px; }
+    main { max-width: 1320px; margin: 0 auto; padding: 24px 28px 60px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; margin-bottom: 22px; }
     .card {
       background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px 18px;
     }
-    .card .label { color: var(--muted); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.06em; }
-    .card .value { font-size: 1.7rem; font-weight: 700; margin-top: 4px; color: var(--accent); }
+    .card .label { color: var(--muted); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.06em; }
+    .card .value { font-size: 1.65rem; font-weight: 700; margin-top: 4px; color: var(--accent); }
     .dropzone {
-      border: 2px dashed var(--border); border-radius: 12px; padding: 26px; text-align: center;
-      background: var(--panel); margin-bottom: 24px; cursor: pointer; transition: border-color .15s;
+      border: 2px dashed var(--border); border-radius: 12px; padding: 22px; text-align: center;
+      background: var(--panel); margin-bottom: 22px; cursor: pointer; transition: border-color .15s;
     }
     .dropzone:hover, .dropzone.drag { border-color: var(--accent); }
     .controls { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; align-items: center; }
     input, select, button {
       background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
-      border-radius: 8px; padding: 8px 12px; font-size: 0.9rem;
+      border-radius: 8px; padding: 8px 12px; font-size: 0.88rem;
     }
     button { cursor: pointer; font-weight: 600; }
     button:hover { border-color: var(--accent); }
-    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
-    th, td { padding: 10px 12px; border-bottom: 1px solid var(--border); text-align: left; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+    th, td { padding: 9px 11px; border-bottom: 1px solid var(--border); text-align: left; }
     th { color: var(--muted); font-weight: 600; background: var(--panel-2); position: sticky; top: 0; }
-    tr:hover td { background: rgba(76, 201, 240, 0.06); }
+    tbody tr { cursor: pointer; }
+    tbody tr:hover td { background: rgba(76, 201, 240, 0.08); }
     pre {
       background: #080c12; border: 1px solid var(--border); border-radius: 8px; padding: 14px;
-      overflow-x: auto; font-size: 0.82rem; max-height: 360px;
+      overflow-x: auto; font-size: 0.82rem; max-height: 360px; white-space: pre-wrap;
     }
     .muted { color: var(--muted); }
+    .drawer { margin-bottom: 22px; display: none; border-color: var(--accent); }
+    .drawer-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    ul.compact { margin: 6px 0 12px; padding-left: 20px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.82rem; }
   </style>
 </head>
 <body>
   <header>
     <div>
-      <h1>ORGANON &middot; Formal Compiler of Falsifiable Science</h1>
-      <div class="sub">100% Client-Side Explorer &mdash; Zero Server Uploads &middot; Kernel-Agnostic <code>.orgnc</code> + Lean 4 TCB</div>
+      <h1>ORGANON v0.9 &middot; Formal Compiler of Falsifiable Science</h1>
+      <div class="sub">100% Client-Side Explorer &mdash; Zero Server Uploads &middot; 125-Model BioModels Atlas &middot; <code>.orgnc</code> + Lean 4 TCB</div>
     </div>
     <div id="wasmStatus" class="pill warn">Checking WASM module&hellip;</div>
   </header>
 
   <main>
-    <div class="grid" id="kpiGrid">
+    <div class="grid">
       <div class="card"><div class="label">Audited Models</div><div class="value" id="kpiModels">&mdash;</div></div>
+      <div class="card"><div class="label">Reactions Audited</div><div class="value" id="kpiRxns">&mdash;</div></div>
       <div class="card"><div class="label">Exact Conservation Laws</div><div class="value" id="kpiCons">&mdash;</div></div>
       <div class="card"><div class="label">Verified .orgnc Certs</div><div class="value" id="kpiCerts">&mdash;</div></div>
       <div class="card"><div class="label">2nd Law Futile Cycles</div><div class="value" id="kpiFutile">&mdash;</div></div>
-      <div class="card"><div class="label">Positivity Violations</div><div class="value" id="kpiPos">&mdash;</div></div>
+      <div class="card"><div class="label">Verified Positivity Bugs</div><div class="value" id="kpiPos">&mdash;</div></div>
     </div>
 
     <div class="dropzone" id="dropzone">
       <strong>Drop an SBML (<code>.xml</code>), Organon (<code>.orgn</code>), Certificate (<code>.orgnc</code>), or Audit Report (<code>.json</code>) here</strong>
-      <p class="muted" style="margin:6px 0 0; font-size:0.86rem;">
-        Runs locally in your browser (build WASM with <code>wasm-pack build crates/organon-wasm --target web --out-dir ../../web/pkg</code>).
+      <p class="muted" style="margin:6px 0 0; font-size:0.85rem;">
+        Runs locally in your browser via WebAssembly (<code>./scripts/build_wasm.sh</code>). Click any row below to inspect exact conservation laws, positivity bugs, and BLAKE3 hashes.
       </p>
       <input type="file" id="fileInput" style="display:none" accept=".xml,.sbml,.orgn,.orgnc,.json" />
     </div>
 
-    <div id="dropResultCard" class="card" style="display:none; margin-bottom:24px;">
+    <div id="dropResultCard" class="card" style="display:none; margin-bottom:22px;">
       <div class="label">Client-Side Analysis Output</div>
       <pre id="dropResult"></pre>
     </div>
 
+    <div id="detailDrawer" class="card drawer">
+      <div class="drawer-head">
+        <strong id="detailTitle">Model Inspector</strong>
+        <button id="closeDrawerBtn">Close</button>
+      </div>
+      <div id="detailBody"></div>
+    </div>
+
     <div class="card">
       <div class="controls">
-        <strong style="margin-right:auto;">BioModels Curated Audit Atlas</strong>
-        <input type="text" id="searchBox" placeholder="Filter by model ID or class..." />
+        <strong style="margin-right:auto;">EMBL-EBI Curated BioModels Audit Atlas (<span id="shownCount">0</span> shown)</strong>
+        <input type="text" id="searchBox" placeholder="Search BIOMD ID, model name, class..." />
         <select id="classFilter">
           <option value="">All Model Classes</option>
           <option value="PureCrnt">PureCrnt</option>
@@ -108,23 +121,30 @@
           <option value="DaeWithRules">DaeWithRules</option>
           <option value="HybridOrDelay">HybridOrDelay</option>
           <option value="NonIntegerStoichiometry">NonIntegerStoichiometry</option>
-          <option value="VariableVolumeCompartment">VariableVolumeCompartment</option>
         </select>
-        <button id="loadReportBtn">Reload Report</button>
+        <select id="findingFilter">
+          <option value="">All Findings</option>
+          <option value="positivity">Positivity Violations Only</option>
+          <option value="futile">2nd Law Futile Cycles Only</option>
+          <option value="conservation">Has Conservation Laws</option>
+          <option value="thomas_ok">Thomas Oscillation-Free / DAG</option>
+        </select>
+        <button id="loadReportBtn">Reload 125-Model Atlas</button>
       </div>
-      <div style="overflow-x:auto;">
+      <div style="overflow-x:auto; max-height:620px;">
         <table>
           <thead>
             <tr>
+              <th>BioModel</th>
               <th>Model ID</th>
               <th>Class</th>
               <th>Species (Dyn)</th>
               <th>Rxns</th>
               <th>Conservation</th>
               <th>2nd Law (Farkas)</th>
-              <th>Positivity Bugs</th>
+              <th>Positivity</th>
               <th>Thomas</th>
-              <th>.orgnc Certs</th>
+              <th>.orgnc</th>
             </tr>
           </thead>
           <tbody id="atlasBody"></tbody>
@@ -143,54 +163,106 @@
       wasmStatus.textContent = "WASM Engine Ready (100% Local)";
       wasmStatus.className = "pill ok";
     } catch (_) {
-      wasmStatus.textContent = "Atlas Mode (Run wasm-pack for live browser SBML/WASM)";
+      wasmStatus.textContent = "Atlas Mode (Run ./scripts/build_wasm.sh for browser WASM)";
       wasmStatus.className = "pill warn";
     }
 
     let atlasRows = [];
 
+    function esc(s) {
+      return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
+    }
+
+    function openDetail(r) {
+      const drawer = document.getElementById("detailDrawer");
+      document.getElementById("detailTitle").textContent = `${r.biomodel_id || r.model_id} — ${r.model_id} (${r.model_class})`;
+      const consHtml = r.conservation_equations && r.conservation_equations.length
+        ? `<div><strong>Exact Mass-Conservation Laws (${r.conservation_laws}):</strong><ul class="compact">${r.conservation_equations.map(e => `<li>${esc(e)}</li>`).join("")}</ul></div>`
+        : `<div class="muted">No exact linear conservation laws on dynamic species.</div>`;
+      const posHtml = r.positivity_details && r.positivity_details.length
+        ? `<div><strong style="color:var(--bad);">Verified Boundary Positivity Violations (${r.positivity_bugs}):</strong><ul class="compact">${r.positivity_details.map(e => `<li>${esc(e)}</li>`).join("")}</ul></div>`
+        : `<div style="color:var(--ok);">Zero boundary positivity violations.</div>`;
+      const hashesHtml = r.blake3_hashes && r.blake3_hashes.length
+        ? `<div><strong>BLAKE3 .orgnc Certificate Digests (${r.certificates_verified}):</strong><ul class="compact">${r.blake3_hashes.slice(0, 6).map(h => `<li>${esc(h)}</li>`).join("")}${r.blake3_hashes.length > 6 ? `<li>&hellip; (+${r.blake3_hashes.length - 6} more)</li>` : ""}</ul></div>`
+        : "";
+      document.getElementById("detailBody").innerHTML = `
+        <p class="muted" style="margin-top:0;">
+          Species: <strong>${r.total_species}</strong> (${r.dynamic_species} dynamic) &middot;
+          Reactions: <strong>${r.reactions}</strong> &middot;
+          &lt;functionDefinition&gt; inlined: <strong>${r.function_definitions_inlined}</strong> &middot;
+          2nd Law: <code>${esc(r.second_law_status)}</code> (internal_irrev=${r.internal_irrev_rxns}, exchange_skipped=${r.exchange_irrev_skipped}) &middot;
+          Thomas: <code>is_dag=${r.thomas_is_dag}, no_negative_cycles=${r.thomas_no_negative_cycles}</code>
+        </p>
+        ${posHtml}
+        ${consHtml}
+        ${hashesHtml}
+      `;
+      drawer.style.display = "block";
+      drawer.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+
     function renderAtlas() {
       const q = document.getElementById("searchBox").value.trim().toLowerCase();
       const cls = document.getElementById("classFilter").value;
+      const f = document.getElementById("findingFilter").value;
       const filtered = atlasRows.filter(r => {
         if (cls && r.model_class !== cls) return false;
-        if (q && !(r.model_id.toLowerCase().includes(q) || r.model_class.toLowerCase().includes(q))) return false;
+        if (f === "positivity" && r.positivity_bugs === 0) return false;
+        if (f === "futile" && !r.second_law_status.startsWith("FUTILE")) return false;
+        if (f === "conservation" && r.conservation_laws === 0) return false;
+        if (f === "thomas_ok" && !(r.thomas_is_dag || r.thomas_no_negative_cycles)) return false;
+        if (q) {
+          const hay = `${r.biomodel_id || ""} ${r.model_id} ${r.model_class} ${r.second_law_status}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
         return true;
       });
 
+      document.getElementById("shownCount").textContent = filtered.length;
       document.getElementById("kpiModels").textContent = atlasRows.length;
+      document.getElementById("kpiRxns").textContent = atlasRows.reduce((a, r) => a + r.reactions, 0).toLocaleString();
       document.getElementById("kpiCons").textContent = atlasRows.reduce((a, r) => a + r.conservation_laws, 0);
       document.getElementById("kpiCerts").textContent = atlasRows.reduce((a, r) => a + r.certificates_verified, 0);
       document.getElementById("kpiFutile").textContent = atlasRows.filter(r => r.second_law_status.startsWith("FUTILE")).length;
       document.getElementById("kpiPos").textContent = atlasRows.reduce((a, r) => a + r.positivity_bugs, 0);
 
       const tbody = document.getElementById("atlasBody");
-      tbody.innerHTML = filtered.map(r => {
-        const thermoClass = r.second_law_status === "CONSISTENT" ? "ok" : "bad";
+      tbody.innerHTML = filtered.map((r, idx) => {
+        const thermoClass = r.second_law_status === "CONSISTENT" ? "ok" : "warn";
+        const thermoShort = r.second_law_status === "CONSISTENT" ? "CONSISTENT" : "FUTILE_CYCLE";
         const posClass = r.positivity_bugs === 0 ? "ok" : "bad";
-        const thomasLabel = r.thomas_is_dag ? "DAG" : (r.thomas_no_negative_cycles ? "No Neg Cycle" : "Neg Cycle OK");
-        return `<tr>
-          <td><code>${r.model_id}</code></td>
-          <td><span class="pill">${r.model_class}</span></td>
+        const thomasLabel = r.thomas_is_dag ? "DAG" : (r.thomas_no_negative_cycles ? "No Neg Cycle" : "Cycle OK");
+        const bid = r.biomodel_id || r.model_id;
+        return `<tr data-idx="${idx}">
+          <td><code>${esc(bid)}</code></td>
+          <td>${esc(r.model_id.slice(0, 34))}</td>
+          <td><span class="pill">${esc(r.model_class)}</span></td>
           <td>${r.total_species} (${r.dynamic_species})</td>
           <td>${r.reactions}</td>
           <td><strong>${r.conservation_laws}</strong></td>
-          <td><span class="pill ${thermoClass}">${r.second_law_status}</span></td>
+          <td><span class="pill ${thermoClass}" title="${esc(r.second_law_status)}">${thermoShort}</span></td>
           <td><span class="pill ${posClass}">${r.positivity_bugs}</span></td>
           <td>${thomasLabel}</td>
           <td>${r.certificates_verified}</td>
         </tr>`;
       }).join("");
+
+      Array.from(tbody.querySelectorAll("tr")).forEach(tr => {
+        tr.addEventListener("click", () => openDetail(filtered[Number(tr.dataset.idx)]));
+      });
     }
 
     async function loadBundledReport() {
-      try {
-        const resp = await fetch("../demos/biomodels/audit_report.json");
-        if (resp.ok) {
-          atlasRows = await resp.json();
-          renderAtlas();
-        }
-      } catch (_) {}
+      for (const url of ["../demos/biomodels/audit_report_125.json", "../demos/biomodels/audit_report.json"]) {
+        try {
+          const resp = await fetch(url);
+          if (resp.ok) {
+            atlasRows = await resp.json();
+            renderAtlas();
+            return;
+          }
+        } catch (_) {}
+      }
     }
 
     async function handleFile(file) {
@@ -208,7 +280,7 @@
         }
       }
       if (!wasm) {
-        out.textContent = "WASM engine not built yet. Run:\n  wasm-pack build crates/organon-wasm --target web --out-dir ../../web/pkg\nOr inspect this file with the native CLI:\n  organon audit " + file.name;
+        out.textContent = "WASM engine not built yet. Run:\n  ./scripts/build_wasm.sh\nOr inspect natively:\n  organon audit " + file.name;
         return;
       }
       if (file.name.endsWith(".orgn")) {
@@ -229,7 +301,11 @@
     fi.addEventListener("change", () => { if (fi.files[0]) handleFile(fi.files[0]); });
     document.getElementById("searchBox").addEventListener("input", renderAtlas);
     document.getElementById("classFilter").addEventListener("change", renderAtlas);
+    document.getElementById("findingFilter").addEventListener("change", renderAtlas);
     document.getElementById("loadReportBtn").addEventListener("click", loadBundledReport);
+    document.getElementById("closeDrawerBtn").addEventListener("click", () => {
+      document.getElementById("detailDrawer").style.display = "none";
+    });
 
     loadBundledReport();
   </script>

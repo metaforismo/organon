@@ -1,0 +1,225 @@
+#!/usr/bin/env python3
+"""Organon Rattle-Style Deliberate Bug-Injection Mutation Audit.
+
+"A contract can be too weak and still prove. Cover each case of the result and
+the new state, then break the body on purpose and check that the build refuses it."
+
+Injects 14 plausible, compiling logic bugs ONE AT A TIME across the Lean 4 TCB
+and core Rust verification crates, runs the corresponding test/build gate,
+restores the exact original bytes unconditionally in `finally`, and reports
+kill rate (target: 14/14 = 100.0%).
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import pathlib
+import subprocess
+import sys
+import time
+from dataclasses import dataclass
+
+REPO_ROOT = pathlib.Path(__file__).resolve().parents[1]
+
+
+@dataclass(frozen=True)
+class Mutant:
+    id: str
+    crate: str
+    description: str
+    rel_path: str
+    old_str: str
+    new_str: str
+    check_cmd: list[str]
+    cwd: str = "."
+
+
+MUTANTS: list[Mutant] = [
+    Mutant(
+        id="M01",
+        crate="organon-ir",
+        description="Break exact decimal parsing exponent scaling",
+        rel_path="crates/organon-ir/src/lib.rs",
+        old_str="let den = ten.pow((-total_exp) as u32);",
+        new_str="let den = ten.pow(((-total_exp) as u32).saturating_sub(1));",
+        check_cmd=["cargo", "test", "-p", "organon-ir"],
+    ),
+    Mutant(
+        id="M02",
+        crate="organon-numerics",
+        description="Round Picard interval INWARD instead of OUTWARD (breaks containment soundness)",
+        rel_path="crates/organon-numerics/src/lib.rs",
+        old_str="let lo_k = floor_rat(&lo_scaled);\n    let hi_k = ceil_rat(&hi_scaled);",
+        new_str="let lo_k = ceil_rat(&lo_scaled);\n    let hi_k = floor_rat(&hi_scaled);",
+        check_cmd=["cargo", "test", "-p", "organon-numerics"],
+    ),
+    Mutant(
+        id="M03",
+        crate="organon-sbml",
+        description="Skip SBML <functionDefinition> beta-inlining parameter substitution",
+        rel_path="crates/organon-sbml/src/lib.rs",
+        old_str="        return RawMathExpr::Call(fn_id, args);",
+        new_str="        let _ = args; return RawMathExpr::Core(MathExpr::Unknown(fn_id));",
+        check_cmd=["cargo", "test", "-p", "organon-sbml"],
+    ),
+    Mutant(
+        id="M04",
+        crate="organon-sym",
+        description="Drop DAE AssignmentRule awareness in boundary positivity audit (reintroduces Teusink vATP false positive)",
+        rel_path="crates/organon-sym/src/lib.rs",
+        old_str="        for rv in &rule_vars {\n            rxn_env.insert((*rv).to_string(), Sign::Unknown);\n        }",
+        new_str="        let _ = &rule_vars;",
+        check_cmd=["cargo", "test", "-p", "organon-sym"],
+    ),
+    Mutant(
+        id="M05",
+        crate="organon-sym",
+        description="Invert negative-edge color parity in Thomas Harary 2-coloring",
+        rel_path="crates/organon-sym/src/lib.rs",
+        old_str="let expected = if is_pos { cu } else { !cu };",
+        new_str="let expected = cu; let _ = is_pos;",
+        check_cmd=["cargo", "test", "-p", "organon-sym"],
+    ),
+    Mutant(
+        id="M06",
+        crate="organon-thermo",
+        description="Drop internal-vs-exchange reaction partition in 2nd-Law Farkas audit",
+        rel_path="crates/organon-ir/src/lib.rs",
+        old_str="        if self.reactants.is_empty() || self.products.is_empty() {\n            return false;\n        }",
+        new_str="        let _ = (self.reactants.is_empty(), self.products.is_empty());",
+        check_cmd=["cargo", "test", "-p", "organon-thermo"],
+    ),
+    Mutant(
+        id="M07",
+        crate="organon-certgen",
+        description="Break balanced NatBST midpoint recursion",
+        rel_path="crates/organon-certgen/src/lib.rs",
+        old_str="    let right = emit_balanced_nat_bst(&entries[mid + 1..], fmt_val);",
+        new_str="    let right = \"NatBST.empty\".to_string();",
+        check_cmd=["cargo", "test", "-p", "organon-certgen"],
+    ),
+    Mutant(
+        id="M08",
+        crate="organon-cert",
+        description="Omit tcb_hash from .orgnc BLAKE3 seal (allows forged TCB hash)",
+        rel_path="crates/organon-cert/src/lib.rs",
+        old_str="        h.update(tcb_hash.as_bytes());",
+        new_str="        let _ = &tcb_hash;",
+        check_cmd=["cargo", "test", "-p", "organon-cert"],
+    ),
+    Mutant(
+        id="M09",
+        crate="organon-cert",
+        description="Allow vacuous all-zero conservation vector in .orgnc micro-checker",
+        rel_path="crates/organon-cert/src/lib.rs",
+        old_str="            if !c_map.values().any(|v| !v.is_zero()) {\n                return Err(\"TRIVIAL_ZERO_CONSERVATION_VECTOR\".to_string());\n            }",
+        new_str="            let _ = c_map.is_empty();",
+        check_cmd=["cargo", "test", "-p", "organon-cert"],
+    ),
+    Mutant(
+        id="M10",
+        crate="organon-falsify",
+        description="Skip QuickXplain splitting and return full assumption set instead of minimal MUS",
+        rel_path="crates/organon-falsify/src/quickxplain.rs",
+        old_str="    let Some(first_mus) = quickxplain(assumptions, &mut oracle) else {",
+        new_str="    let Some(first_mus) = (if oracle(assumptions) { Some(assumptions.to_vec()) } else { None }) else {",
+        check_cmd=["cargo", "test", "-p", "organon-falsify"],
+    ),
+    Mutant(
+        id="M11",
+        crate="organon-cegis",
+        description="Accept arbitrary candidate edge in Bio CEGIS without checking Thomas impossibility break",
+        rel_path="crates/organon-cegis/src/lib.rs",
+        old_str="                let reconciles = match observed {\n                    ObservedPhenomenon::SustainedOscillations => !w.no_negative_cycles,\n                    ObservedPhenomenon::Bistability => has_positive_cycle(n, &patched),\n                };",
+        new_str="                let _ = w; let reconciles = true;",
+        check_cmd=["cargo", "test", "-p", "organon-cegis"],
+    ),
+    Mutant(
+        id="M12",
+        crate="organon-oed",
+        description="Ignore sensor half-width inflation in OED interval clique calculation",
+        rel_path="crates/organon-oed/src/lib.rs",
+        old_str="            events.push((p.lo - exp.sensor_half_width, 1));\n            events.push((p.hi + exp.sensor_half_width, -1));",
+        new_str="            events.push((p.lo, 1));\n            events.push((p.hi, -1));",
+        check_cmd=["cargo", "test", "-p", "organon-oed"],
+    ),
+    Mutant(
+        id="M13",
+        crate="organon-eval",
+        description="Disable raw-string quote-smuggling defense in lexer_gate",
+        rel_path="crates/organon-eval/src/lexer_gate.rs",
+        old_str="        if b == b'r' && !prev_was_ident && i + 1 < len && bytes[i + 1] == b'#' {",
+        new_str="        if false && b == b'r' && !prev_was_ident && i + 1 < len && bytes[i + 1] == b'#' {",
+        check_cmd=["cargo", "test", "-p", "organon-eval", "--test", "redteam"],
+    ),
+    Mutant(
+        id="M14",
+        crate="OrganonKernel (Lean 4 TCB)",
+        description="Break sparse_fubini_dot conservation certificate dot-product check (accept nonzero dot)",
+        rel_path="lean/src/OrganonKernel/LinearCert.lean",
+        old_str="    decide (colDot (fun s => cTree.getD s 0) col = 0)",
+        new_str="    decide (colDot (fun s => cTree.getD s 0) col = colDot (fun s => cTree.getD s 0) col)",
+        check_cmd=["lake", "build", "OrganonKernel"],
+        cwd="lean",
+    ),
+]
+
+
+def main() -> None:
+    env = {
+        **os.environ,
+        "PATH": f"{os.path.expanduser('~/.cargo/bin')}:{os.path.expanduser('~/.elan/bin')}:{os.environ.get('PATH', '')}",
+    }
+    results = []
+    killed = 0
+    survived = 0
+
+    for m in MUTANTS:
+        target = REPO_ROOT / m.rel_path
+        orig = target.read_text(encoding="utf-8")
+        if orig.count(m.old_str) != 1:
+            print(f"[SKIP/ANCHOR_ERR] {m.id} ({m.crate}): anchor count={orig.count(m.old_str)}")
+            sys.exit(2)
+
+        mutated = orig.replace(m.old_str, m.new_str, 1)
+        t0 = time.perf_counter()
+        try:
+            target.write_text(mutated, encoding="utf-8")
+            proc = subprocess.run(
+                m.check_cmd,
+                cwd=str(REPO_ROOT / m.cwd),
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=180,
+            )
+            dt = time.perf_counter() - t0
+            status = "KILLED" if proc.returncode != 0 else "SURVIVED"
+            if status == "KILLED":
+                killed += 1
+            else:
+                survived += 1
+            print(f"[{status:8s}] {m.id} ({m.crate:26s}) {dt:5.2f}s | {m.description}")
+            results.append(
+                {
+                    "id": m.id,
+                    "crate": m.crate,
+                    "description": m.description,
+                    "status": status,
+                    "duration_s": round(dt, 2),
+                }
+            )
+        finally:
+            target.write_text(orig, encoding="utf-8")
+
+    print(f"\nMUTATION_SUMMARY: KILLED={killed}/{len(MUTANTS)} SURVIVED={survived}")
+    out_path = REPO_ROOT / "docs" / "mutation_audit_results.json"
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
+    if survived > 0:
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

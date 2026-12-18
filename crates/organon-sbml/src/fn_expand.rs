@@ -50,9 +50,13 @@ fn expand_rec(
     }
     match expr {
         RawMathExpr::Core(core) => substitute_core(core, subst),
-        RawMathExpr::Neg(e) => {
-            MathExpr::Neg(Box::new(expand_rec(e, fn_table, subst, depth, inlined_count)))
-        }
+        RawMathExpr::Neg(e) => MathExpr::Neg(Box::new(expand_rec(
+            e,
+            fn_table,
+            subst,
+            depth,
+            inlined_count,
+        ))),
         RawMathExpr::Add(xs) => MathExpr::Add(
             xs.iter()
                 .map(|x| expand_rec(x, fn_table, subst, depth, inlined_count))
@@ -75,12 +79,20 @@ fn expand_rec(
             Box::new(expand_rec(u, fn_table, subst, depth, inlined_count)),
             Box::new(expand_rec(e, fn_table, subst, depth, inlined_count)),
         ),
-        RawMathExpr::Exp(u) => {
-            MathExpr::Exp(Box::new(expand_rec(u, fn_table, subst, depth, inlined_count)))
-        }
-        RawMathExpr::Ln(u) => {
-            MathExpr::Ln(Box::new(expand_rec(u, fn_table, subst, depth, inlined_count)))
-        }
+        RawMathExpr::Exp(u) => MathExpr::Exp(Box::new(expand_rec(
+            u,
+            fn_table,
+            subst,
+            depth,
+            inlined_count,
+        ))),
+        RawMathExpr::Ln(u) => MathExpr::Ln(Box::new(expand_rec(
+            u,
+            fn_table,
+            subst,
+            depth,
+            inlined_count,
+        ))),
         RawMathExpr::Call(fn_id, raw_args) => {
             let eval_args: Vec<MathExpr> = raw_args
                 .iter()

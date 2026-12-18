@@ -96,13 +96,55 @@ pub fn emit_sparse_crnt_module(
     out.push_str("open OrganonKernel.Data OrganonKernel.LinearCert OrganonKernel.Bio\n\n");
     out.push_str(&format!("namespace Audit_{}\n\n", safe));
 
-    out.push_str("def sparseRxns : List SparseRxn := [\n");
-    for (r_idx, rxn) in sparse_rxns_int.iter().enumerate() {
-        let terms: Vec<String> = rxn.iter().map(|(s, nu)| format!("({}, {})", s, nu)).collect();
-        let comma = if r_idx + 1 < sparse_rxns_int.len() { "," } else { "" };
-        out.push_str(&format!("  [{}]{}\n", terms.join(", "), comma));
+    const CHUNK_SIZE: usize = 40;
+    let use_chunks = sparse_rxns_int.len() > CHUNK_SIZE;
+    let n_chunks = if use_chunks {
+        sparse_rxns_int.len().div_ceil(CHUNK_SIZE)
+    } else {
+        1
+    };
+
+    if !use_chunks {
+        out.push_str("def sparseRxns : List SparseRxn := [\n");
+        for (r_idx, rxn) in sparse_rxns_int.iter().enumerate() {
+            let terms: Vec<String> = rxn
+                .iter()
+                .map(|(s, nu)| format!("({}, {})", s, nu))
+                .collect();
+            let comma = if r_idx + 1 < sparse_rxns_int.len() {
+                ","
+            } else {
+                ""
+            };
+            out.push_str(&format!("  [{}]{}\n", terms.join(", "), comma));
+        }
+        out.push_str("]\n\n");
+    } else {
+        for (c_idx, chunk) in sparse_rxns_int.chunks(CHUNK_SIZE).enumerate() {
+            out.push_str(&format!(
+                "private def rxnChunk_{} : List SparseRxn := [\n",
+                c_idx
+            ));
+            for (r_idx, rxn) in chunk.iter().enumerate() {
+                let terms: Vec<String> = rxn
+                    .iter()
+                    .map(|(s, nu)| format!("({}, {})", s, nu))
+                    .collect();
+                let comma = if r_idx + 1 < chunk.len() { "," } else { "" };
+                out.push_str(&format!("  [{}]{}\n", terms.join(", "), comma));
+            }
+            out.push_str("]\n\n");
+        }
+        // Right-associated append chain: rxnChunk_0 ++ (rxnChunk_1 ++ ... ++ rxnChunk_{m-1})
+        let mut chain = format!("rxnChunk_{}", n_chunks - 1);
+        for c_idx in (0..n_chunks - 1).rev() {
+            chain = format!("(rxnChunk_{} ++ {})", c_idx, chain);
+        }
+        out.push_str(&format!(
+            "def sparseRxns : List SparseRxn :=\n  {}\n\n",
+            chain
+        ));
     }
-    out.push_str("]\n\n");
 
     for (k, c_sparse) in conservation_basis_sparse.iter().enumerate() {
         let mut nz: Vec<(usize, BigInt)> = c_sparse
@@ -112,11 +154,34 @@ pub fn emit_sparse_crnt_module(
             .collect();
         nz.sort_by_key(|(i, _)| *i);
         let bst = emit_balanced_nat_bst(&nz, &|v: &BigInt| v.to_string());
-        out.push_str(&format!("def consTree_{} : NatBST Int :=\n  {}\n\n", k, bst));
         out.push_str(&format!(
-            "theorem cons_cert_{} :\n    isSparseConservationCert {} sparseRxns consTree_{} = true := by\n  decide\n\n",
-            k, n_dyn, k
+            "def consTree_{} : NatBST Int :=\n  {}\n\n",
+            k, bst
         ));
+        if !use_chunks {
+            out.push_str(&format!(
+                "theorem cons_cert_{} :\n    isSparseConservationCert {} sparseRxns consTree_{} = true := by\n  decide\n\n",
+                k, n_dyn, k
+            ));
+        } else {
+            for c_idx in 0..n_chunks {
+                out.push_str(&format!(
+                    "private theorem cons_cert_{}_chunk_{} :\n    isSparseConservationCert {} rxnChunk_{} consTree_{} = true := by\n  decide\n\n",
+                    k, c_idx, n_dyn, c_idx, k
+                ));
+            }
+            let mut proof = format!("cons_cert_{}_chunk_{}", k, n_chunks - 1);
+            for c_idx in (0..n_chunks - 1).rev() {
+                proof = format!(
+                    "(isSparseConservationCert_append {} _ _ consTree_{} cons_cert_{}_chunk_{} {})",
+                    n_dyn, k, k, c_idx, proof
+                );
+            }
+            out.push_str(&format!(
+                "theorem cons_cert_{} :\n    isSparseConservationCert {} sparseRxns consTree_{} = true :=\n  {}\n\n",
+                k, n_dyn, k, proof
+            ));
+        }
         out.push_str(&format!(
             "theorem cons_law_{} (v : Nat → Int) :\n    sumFin {} (fun i => consTree_{}.getD i.val 0 * sparseMatVec (applyWeights sparseRxns v 0) i.val) = 0 :=\n  sparse_conservation_for_all_kinetics {} sparseRxns consTree_{} cons_cert_{} v\n\n",
             k, n_dyn, k, n_dyn, k, k
@@ -142,8 +207,15 @@ pub fn emit_thermo_potential_module(
 
     out.push_str("def irrevRxns : List SparseCol := [\n");
     for (r_idx, rxn) in irrev_sparse_int.iter().enumerate() {
-        let terms: Vec<String> = rxn.iter().map(|(s, nu)| format!("({}, {})", s, nu)).collect();
-        let comma = if r_idx + 1 < irrev_sparse_int.len() { "," } else { "" };
+        let terms: Vec<String> = rxn
+            .iter()
+            .map(|(s, nu)| format!("({}, {})", s, nu))
+            .collect();
+        let comma = if r_idx + 1 < irrev_sparse_int.len() {
+            ","
+        } else {
+            ""
+        };
         out.push_str(&format!("  [{}]{}\n", terms.join(", "), comma));
     }
     out.push_str("]\n\n");
@@ -264,9 +336,13 @@ pub fn emit_picard_trajectory_module(
     let safe = sanitize_lean_ident(model_id);
     let mut out = String::new();
     out.push_str("import OrganonKernel.Dynamics.PicardNonlinear\n\n");
-    out.push_str("open OrganonKernel OrganonKernel.Dynamics OrganonKernel.Dynamics.IntervalArith\n\n");
+    out.push_str(
+        "open OrganonKernel OrganonKernel.Dynamics OrganonKernel.Dynamics.IntervalArith\n\n",
+    );
     out.push_str(&format!("namespace Picard_{}\n\n", safe));
-    out.push_str("private def mkQ (n : Int) (d : Nat) (h : 0 < d := by decide) : ExactRat := ⟨n, d, h⟩\n");
+    out.push_str(
+        "private def mkQ (n : Int) (d : Nat) (h : 0 < d := by decide) : ExactRat := ⟨n, d, h⟩\n",
+    );
     out.push_str("private def mkI (n1 : Int) (d1 : Nat) (n2 : Int) (d2 : Nat)\n    (h1 : 0 < d1 := by decide) (h2 : 0 < d2 := by decide)\n    (hv : mkQ n1 d1 h1 ≤ mkQ n2 d2 h2 := by decide) : IntervalQ :=\n  ⟨mkQ n1 d1 h1, mkQ n2 d2 h2, hv⟩\n\n");
 
     let fmt_rat = |q: &BigRational| format!("mkQ ({}) {}", q.numer(), q.denom());
@@ -285,7 +361,10 @@ pub fn emit_picard_trajectory_module(
         let terms: Vec<String> = poly
             .iter()
             .map(|(mono, c)| {
-                let ms: Vec<String> = mono.iter().map(|(v, e)| format!("({}, {})", v, e)).collect();
+                let ms: Vec<String> = mono
+                    .iter()
+                    .map(|(v, e)| format!("({}, {})", v, e))
+                    .collect();
                 format!("([{}], {})", ms.join(", "), fmt_rat(c))
             })
             .collect();
@@ -329,9 +408,21 @@ mod tests {
     fn sparse_left_nullspace_michaelis_menten() {
         // E(0) + S(1) <-> ES(2) -> E(0) + P(3)
         let rxns = vec![
-            vec![(0, BigInt::from(-1)), (1, BigInt::from(-1)), (2, BigInt::from(1))],
-            vec![(0, BigInt::from(1)), (1, BigInt::from(1)), (2, BigInt::from(-1))],
-            vec![(0, BigInt::from(1)), (2, BigInt::from(-1)), (3, BigInt::from(1))],
+            vec![
+                (0, BigInt::from(-1)),
+                (1, BigInt::from(-1)),
+                (2, BigInt::from(1)),
+            ],
+            vec![
+                (0, BigInt::from(1)),
+                (1, BigInt::from(1)),
+                (2, BigInt::from(-1)),
+            ],
+            vec![
+                (0, BigInt::from(1)),
+                (2, BigInt::from(-1)),
+                (3, BigInt::from(1)),
+            ],
         ];
         let basis = sparse_left_nullspace_int(4, &rxns);
         assert_eq!(basis.len(), 2); // E + ES = const, S + ES + P = const
@@ -341,6 +432,22 @@ mod tests {
                 let dot: BigInt = rxn.iter().map(|(s, nu)| &dense[*s] * nu).sum();
                 assert!(dot.is_zero());
             }
+        }
+    }
+
+    #[test]
+    fn balanced_nat_bst_preserves_every_left_and_right_subtree_entry() {
+        let entries: Vec<(usize, i64)> = (0..15).map(|i| (i * 3, (i as i64) * 10 + 1)).collect();
+        let bst = emit_balanced_nat_bst(&entries, &|v| v.to_string());
+        for (k, v) in &entries {
+            let needle = format!("(NatBST.node {} ({})", k, v);
+            assert!(
+                bst.contains(&needle),
+                "Missing key/value ({}, {}) in emitted NatBST: {}",
+                k,
+                v,
+                bst
+            );
         }
     }
 }

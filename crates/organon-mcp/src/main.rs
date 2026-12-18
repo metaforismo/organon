@@ -186,11 +186,7 @@ fn tool_manifest() -> Value {
     })
 }
 
-fn dispatch_tool(
-    name: &str,
-    args: &Value,
-    runtime: &OrganonAgentRuntime,
-) -> Result<Value, String> {
+fn dispatch_tool(name: &str, args: &Value, runtime: &OrganonAgentRuntime) -> Result<Value, String> {
     match name {
         "organon_inspect" => {
             let path = args
@@ -201,7 +197,8 @@ fn dispatch_tool(
             let text = std::fs::read_to_string(path).map_err(|e| format!("IO error: {}", e))?;
             if path.ends_with(".orgn") {
                 let parsed = parse_orgn(&text).map_err(|e| e.to_string())?;
-                let compiled = compile_orgn(&parsed, &runtime.tcb_hash).map_err(|e| e.to_string())?;
+                let compiled =
+                    compile_orgn(&parsed, &runtime.tcb_hash).map_err(|e| e.to_string())?;
                 return Ok(json!({
                     "format": "orgn",
                     "model_id": compiled.model_id,
@@ -288,15 +285,22 @@ fn dispatch_tool(
                     bundles.push(b);
                 }
                 if !cons_basis.is_empty() {
-                    let lean_crnt =
-                        emit_sparse_crnt_module(&model.id, dyn_sp.len(), &sparse_rxns_int, &cons_basis);
+                    let lean_crnt = emit_sparse_crnt_module(
+                        &model.id,
+                        dyn_sp.len(),
+                        &sparse_rxns_int,
+                        &cons_basis,
+                    );
                     lean_files.push((format!("{}_CRNT.lean", model.id), lean_crnt));
                 }
 
                 // 2nd Law Farkas certificate
                 let dyn_set: BTreeSet<&str> = dyn_sp.iter().map(|s| s.as_str()).collect();
-                let idx_map: BTreeMap<&str, usize> =
-                    dyn_sp.iter().enumerate().map(|(i, s)| (s.as_str(), i)).collect();
+                let idx_map: BTreeMap<&str, usize> = dyn_sp
+                    .iter()
+                    .enumerate()
+                    .map(|(i, s)| (s.as_str(), i))
+                    .collect();
                 let mut irrev_q = Vec::new();
                 for rxn in &model.reactions {
                     if !rxn.reversible && rxn.is_closed_internal(&dyn_set) {
@@ -350,7 +354,7 @@ fn dispatch_tool(
                             bundles.push(b);
                             let mu_bi: Vec<(usize, BigInt)> = mu_sparse
                                 .iter()
-                                .map(|(i, s)| (*i, s.parse::<BigInt>().unwrap()))
+                                .filter_map(|(i, s)| s.parse::<BigInt>().ok().map(|v| (*i, v)))
                                 .collect();
                             lean_files.push((
                                 format!("{}_Thermo.lean", model.id),
@@ -499,7 +503,10 @@ fn dispatch_tool(
                 .get("experimental_hi")
                 .and_then(|v| v.as_f64())
                 .ok_or("Missing experimental_hi")?;
-            let risk_delta = args.get("risk_delta").and_then(|v| v.as_f64()).unwrap_or(0.01);
+            let risk_delta = args
+                .get("risk_delta")
+                .and_then(|v| v.as_f64())
+                .unwrap_or(0.01);
             let max_mus = args.get("max_mus").and_then(|v| v.as_u64()).unwrap_or(16) as usize;
             let raw_assumps = args
                 .get("assumptions")
@@ -631,7 +638,8 @@ fn dispatch_tool(
                             if pair.len() == 2 {
                                 let lo = pair[0].as_f64().unwrap_or(0.0);
                                 let hi = pair[1].as_f64().unwrap_or(0.0);
-                                pred_table.insert((eid.clone(), hid.clone()), Interval::new(lo, hi));
+                                pred_table
+                                    .insert((eid.clone(), hid.clone()), Interval::new(lo, hi));
                             }
                         }
                     }
@@ -735,8 +743,8 @@ fn main() {
     let daemon_bin = std::env::var("ORGANON_DAEMON_BIN")
         .map(PathBuf::from)
         .unwrap_or_else(|_| lean_dir.join(".lake/build/bin/organon-daemon"));
-    let tcb_hash = std::env::var("ORGANON_TCB_HASH")
-        .unwrap_or_else(|_| "organon-kernel-0.8".to_string());
+    let tcb_hash =
+        std::env::var("ORGANON_TCB_HASH").unwrap_or_else(|_| "organon-kernel-0.8".to_string());
     let runtime = OrganonAgentRuntime::new(lean_dir, daemon_bin, tcb_hash);
 
     let stdin = io::stdin();
@@ -777,7 +785,11 @@ fn main() {
                 error: None,
             },
             "tools/call" => {
-                let tool_name = req.params.get("name").and_then(|v| v.as_str()).unwrap_or("");
+                let tool_name = req
+                    .params
+                    .get("name")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("");
                 let tool_args = req.params.get("arguments").cloned().unwrap_or(json!({}));
                 match dispatch_tool(tool_name, &tool_args, &runtime) {
                     Ok(payload) => JsonRpcResp {
@@ -803,7 +815,9 @@ fn main() {
                 error: Some(json!({ "code": -32601, "message": "Method not found" })),
             },
         };
-        let _ = writeln!(stdout, "{}", serde_json::to_string(&resp).unwrap());
+        if let Ok(line) = serde_json::to_string(&resp) {
+            let _ = writeln!(stdout, "{}", line);
+        }
         let _ = stdout.flush();
     }
 }
