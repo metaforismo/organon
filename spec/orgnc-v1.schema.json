@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/metaforismo/organon/spec/orgnc-v1.schema.json",
+  "title": "Organon Kernel-Agnostic Scientific Certificate (.orgnc v1)",
+  "description": "Prover-independent certificate bundle verified by (1) Rust/WASM micro-checker (<1ms), (2) Lean 4 OrganonKernel, and (3) AnTT exporter.",
+  "type": "object",
+  "required": ["schema_version", "model_id", "tcb_hash", "payload", "content_blake3"],
+  "properties": {
+    "schema_version": { "const": "organon.cert.v1" },
+    "model_id": { "type": "string" },
+    "tcb_hash": { "type": "string" },
+    "content_blake3": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "payload": {
+      "type": "object",
+      "required": ["kind"],
+      "properties": {
+        "kind": {
+          "enum": [
+            "SparseConservation",
+            "SecondLawThermoPotential",
+            "SecondLawFutileCycleCounterexample",
+            "ThomasNoNegativeCycle",
+            "ThomasDag",
+            "BuckinghamPi",
+            "PositivstellensatzSOS",
+            "CoupledPicardODE",
+            "CalibratedFalsification"
+          ]
+        }
+      }
+    }
+  }
+}

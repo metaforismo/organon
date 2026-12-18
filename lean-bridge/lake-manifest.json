@@ -1,0 +1,12 @@
+{"version": "1.1.0",
+ "packagesDir": ".lake/packages",
+ "packages":
+ [{"type": "path",
+   "scope": "",
+   "name": "organon",
+   "manifestFile": "lake-manifest.json",
+   "inherited": false,
+   "dir": "./../lean",
+   "configFile": "lakefile.toml"}],
+ "name": "«organon-bridge»",
+ "lakeDir": ".lake"}

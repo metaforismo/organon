@@ -1,0 +1,17 @@
+[package]
+name = "organon-dsl"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Unified .orgn declarative scientific model parser, exact rational witness evaluator, and compiler to .orgnc and Lean 4."
+
+[dependencies]
+num-bigint.workspace = true
+num-rational.workspace = true
+num-traits.workspace = true
+organon-cert = { path = "../organon-cert" }
+organon-certgen = { path = "../organon-certgen" }
+organon-ir = { path = "../organon-ir" }
+serde.workspace = true
+thiserror.workspace = true
+toml.workspace = true

@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<sbml xmlns="http://www.sbml.org/sbml/level2/version4" level="2" version="4">
+  <model id="corrupted_repressilator" name="Corrupted Repressilator (Missing cI -> LacI Inhibition)">
+    <listOfCompartments>
+      <compartment id="cell" size="1" constant="true"/>
+    </listOfCompartments>
+    <listOfSpecies>
+      <species id="LacI" compartment="cell" initialConcentration="2.0"/>
+      <species id="TetR" compartment="cell" initialConcentration="1.0"/>
+      <species id="cI"   compartment="cell" initialConcentration="1.0"/>
+    </listOfSpecies>
+    <listOfParameters>
+      <parameter id="alpha" value="10.0"/>
+      <parameter id="K" value="1.0"/>
+      <parameter id="kd" value="0.5"/>
+    </listOfParameters>
+    <listOfReactions>
+      <!-- Missing cI repression on LacI: constitutive production only -->
+      <reaction id="prod_LacI" reversible="false">
+        <listOfProducts><speciesReference species="LacI" stoichiometry="1"/></listOfProducts>
+        <kineticLaw>
+          <math xmlns="http://www.w3.org/1998/Math/MathML">
+            <ci>alpha</ci>
+          </math>
+        </kineticLaw>
+      </reaction>
+      <!-- LacI represses TetR -->
+      <reaction id="prod_TetR" reversible="false">
+        <listOfProducts><speciesReference species="TetR" stoichiometry="1"/></listOfProducts>
+        <kineticLaw>
+          <math xmlns="http://www.w3.org/1998/Math/MathML">
+            <apply><divide/>
+              <ci>alpha</ci>
+              <apply><plus/><cn>1</cn><apply><power/><apply><divide/><ci>LacI</ci><ci>K</ci></apply><cn>2</cn></apply></apply>
+            </apply>
+          </math>
+        </kineticLaw>
+      </reaction>
+      <!-- TetR represses cI -->
+      <reaction id="prod_cI" reversible="false">
+        <listOfProducts><speciesReference species="cI" stoichiometry="1"/></listOfProducts>
+        <kineticLaw>
+          <math xmlns="http://www.w3.org/1998/Math/MathML">
+            <apply><divide/>
+              <ci>alpha</ci>
+              <apply><plus/><cn>1</cn><apply><power/><apply><divide/><ci>TetR</ci><ci>K</ci></apply><cn>2</cn></apply></apply>
+            </apply>
+          </math>
+        </kineticLaw>
+      </reaction>
+      <!-- Linear degradation of all three repressors -->
+      <reaction id="deg_LacI" reversible="false">
+        <listOfReactants><speciesReference species="LacI" stoichiometry="1"/></listOfReactants>
+        <kineticLaw><math xmlns="http://www.w3.org/1998/Math/MathML"><apply><times/><ci>kd</ci><ci>LacI</ci></apply></math></kineticLaw>
+      </reaction>
+      <reaction id="deg_TetR" reversible="false">
+        <listOfReactants><speciesReference species="TetR" stoichiometry="1"/></listOfReactants>
+        <kineticLaw><math xmlns="http://www.w3.org/1998/Math/MathML"><apply><times/><ci>kd</ci><ci>TetR</ci></apply></math></kineticLaw>
+      </reaction>
+      <reaction id="deg_cI" reversible="false">
+        <listOfReactants><speciesReference species="cI" stoichiometry="1"/></listOfReactants>
+        <kineticLaw><math xmlns="http://www.w3.org/1998/Math/MathML"><apply><times/><ci>kd</ci><ci>cI</ci></apply></math></kineticLaw>
+      </reaction>
+    </listOfReactions>
+  </model>
+</sbml>

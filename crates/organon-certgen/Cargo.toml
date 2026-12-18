@@ -1,0 +1,16 @@
+[package]
+name = "organon-certgen"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Sparse Markowitz fraction-free RREF + GCD, Wegscheider detailed balance auditor, LCM integer scaling, balanced NatBST emitter, and Lean 4 certificate emitters."
+
+[dependencies]
+num-bigint.workspace = true
+num-integer.workspace = true
+num-rational.workspace = true
+num-traits.workspace = true
+organon-ir = { path = "../organon-ir" }
+organon-numerics = { path = "../organon-numerics" }
+serde.workspace = true
+thiserror.workspace = true

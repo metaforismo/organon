@@ -1,0 +1,14 @@
+[package]
+name = "organon-eval"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "RLVR anti-reward-hacking verifier: comment/string/char-aware Lean 4 lexer gate, warm OrganonDaemon client, BLAKE3 proof cache, compact diagnostics, and Semantic Mutation Testing."
+
+[dependencies]
+blake3.workspace = true
+num-bigint.workspace = true
+num-rational.workspace = true
+organon-ir = { path = "../organon-ir" }
+serde.workspace = true
+serde_json.workspace = true

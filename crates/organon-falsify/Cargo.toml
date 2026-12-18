@@ -1,0 +1,10 @@
+[package]
+name = "organon-falsify"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Calibrated empirical falsification with QuickXplain O(k log(n/k)) + Reiter Hitting Set Tree (All-MUS & Minimal Correction Subsets) for up to 500+ scientific assumptions."
+
+[dependencies]
+organon-numerics = { path = "../organon-numerics" }
+serde.workspace = true

@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Organon — Scientific Verification Explorer (100% Client-Side)</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --panel: #131a26;
+      --panel-2: #1a2333;
+      --border: #263248;
+      --text: #e6edf7;
+      --muted: #8fa3bf;
+      --accent: #4cc9f0;
+      --ok: #2ecc71;
+      --warn: #f59e0b;
+      --bad: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg); color: var(--text); line-height: 1.5;
+    }
+    header {
+      border-bottom: 1px solid var(--border); padding: 20px 28px;
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;
+      background: linear-gradient(90deg, #0d1522 0%, #111d30 100%);
+    }
+    header h1 { margin: 0; font-size: 1.35rem; letter-spacing: 0.02em; }
+    header .sub { color: var(--muted); font-size: 0.88rem; }
+    .pill {
+      display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 0.78rem;
+      font-weight: 600; border: 1px solid var(--border); background: var(--panel-2);
+    }
+    .pill.ok { color: var(--ok); border-color: #1f5c3a; }
+    .pill.warn { color: var(--warn); border-color: #6b4710; }
+    .pill.bad { color: var(--bad); border-color: #6b1f1f; }
+    main { max-width: 1240px; margin: 0 auto; padding: 24px 28px 60px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin-bottom: 22px; }
+    .card {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px 18px;
+    }
+    .card .label { color: var(--muted); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.06em; }
+    .card .value { font-size: 1.7rem; font-weight: 700; margin-top: 4px; color: var(--accent); }
+    .dropzone {
+      border: 2px dashed var(--border); border-radius: 12px; padding: 26px; text-align: center;
+      background: var(--panel); margin-bottom: 24px; cursor: pointer; transition: border-color .15s;
+    }
+    .dropzone:hover, .dropzone.drag { border-color: var(--accent); }
+    .controls { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; align-items: center; }
+    input, select, button {
+      background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
+      border-radius: 8px; padding: 8px 12px; font-size: 0.9rem;
+    }
+    button { cursor: pointer; font-weight: 600; }
+    button:hover { border-color: var(--accent); }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    th, td { padding: 10px 12px; border-bottom: 1px solid var(--border); text-align: left; }
+    th { color: var(--muted); font-weight: 600; background: var(--panel-2); position: sticky; top: 0; }
+    tr:hover td { background: rgba(76, 201, 240, 0.06); }
+    pre {
+      background: #080c12; border: 1px solid var(--border); border-radius: 8px; padding: 14px;
+      overflow-x: auto; font-size: 0.82rem; max-height: 360px;
+    }
+    .muted { color: var(--muted); }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>ORGANON &middot; Formal Compiler of Falsifiable Science</h1>
+      <div class="sub">100% Client-Side Explorer &mdash; Zero Server Uploads &middot; Kernel-Agnostic <code>.orgnc</code> + Lean 4 TCB</div>
+    </div>
+    <div id="wasmStatus" class="pill warn">Checking WASM module&hellip;</div>
+  </header>
+
+  <main>
+    <div class="grid" id="kpiGrid">
+      <div class="card"><div class="label">Audited Models</div><div class="value" id="kpiModels">&mdash;</div></div>
+      <div class="card"><div class="label">Exact Conservation Laws</div><div class="value" id="kpiCons">&mdash;</div></div>
+      <div class="card"><div class="label">Verified .orgnc Certs</div><div class="value" id="kpiCerts">&mdash;</div></div>
+      <div class="card"><div class="label">2nd Law Futile Cycles</div><div class="value" id="kpiFutile">&mdash;</div></div>
+      <div class="card"><div class="label">Positivity Violations</div><div class="value" id="kpiPos">&mdash;</div></div>
+    </div>
+
+    <div class="dropzone" id="dropzone">
+      <strong>Drop an SBML (<code>.xml</code>), Organon (<code>.orgn</code>), Certificate (<code>.orgnc</code>), or Audit Report (<code>.json</code>) here</strong>
+      <p class="muted" style="margin:6px 0 0; font-size:0.86rem;">
+        Runs locally in your browser (build WASM with <code>wasm-pack build crates/organon-wasm --target web --out-dir ../../web/pkg</code>).
+      </p>
+      <input type="file" id="fileInput" style="display:none" accept=".xml,.sbml,.orgn,.orgnc,.json" />
+    </div>
+
+    <div id="dropResultCard" class="card" style="display:none; margin-bottom:24px;">
+      <div class="label">Client-Side Analysis Output</div>
+      <pre id="dropResult"></pre>
+    </div>
+
+    <div class="card">
+      <div class="controls">
+        <strong style="margin-right:auto;">BioModels Curated Audit Atlas</strong>
+        <input type="text" id="searchBox" placeholder="Filter by model ID or class..." />
+        <select id="classFilter">
+          <option value="">All Model Classes</option>
+          <option value="PureCrnt">PureCrnt</option>
+          <option value="OpenSystemBoundary">OpenSystemBoundary</option>
+          <option value="DaeWithRules">DaeWithRules</option>
+          <option value="HybridOrDelay">HybridOrDelay</option>
+          <option value="NonIntegerStoichiometry">NonIntegerStoichiometry</option>
+          <option value="VariableVolumeCompartment">VariableVolumeCompartment</option>
+        </select>
+        <button id="loadReportBtn">Reload Report</button>
+      </div>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>Model ID</th>
+              <th>Class</th>
+              <th>Species (Dyn)</th>
+              <th>Rxns</th>
+              <th>Conservation</th>
+              <th>2nd Law (Farkas)</th>
+              <th>Positivity Bugs</th>
+              <th>Thomas</th>
+              <th>.orgnc Certs</th>
+            </tr>
+          </thead>
+          <tbody id="atlasBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+
+  <script type="module">
+    let wasm = null;
+    const wasmStatus = document.getElementById("wasmStatus");
+    try {
+      const mod = await import("./pkg/organon_wasm.js");
+      await mod.default();
+      wasm = mod;
+      wasmStatus.textContent = "WASM Engine Ready (100% Local)";
+      wasmStatus.className = "pill ok";
+    } catch (_) {
+      wasmStatus.textContent = "Atlas Mode (Run wasm-pack for live browser SBML/WASM)";
+      wasmStatus.className = "pill warn";
+    }
+
+    let atlasRows = [];
+
+    function renderAtlas() {
+      const q = document.getElementById("searchBox").value.trim().toLowerCase();
+      const cls = document.getElementById("classFilter").value;
+      const filtered = atlasRows.filter(r => {
+        if (cls && r.model_class !== cls) return false;
+        if (q && !(r.model_id.toLowerCase().includes(q) || r.model_class.toLowerCase().includes(q))) return false;
+        return true;
+      });
+
+      document.getElementById("kpiModels").textContent = atlasRows.length;
+      document.getElementById("kpiCons").textContent = atlasRows.reduce((a, r) => a + r.conservation_laws, 0);
+      document.getElementById("kpiCerts").textContent = atlasRows.reduce((a, r) => a + r.certificates_verified, 0);
+      document.getElementById("kpiFutile").textContent = atlasRows.filter(r => r.second_law_status.startsWith("FUTILE")).length;
+      document.getElementById("kpiPos").textContent = atlasRows.reduce((a, r) => a + r.positivity_bugs, 0);
+
+      const tbody = document.getElementById("atlasBody");
+      tbody.innerHTML = filtered.map(r => {
+        const thermoClass = r.second_law_status === "CONSISTENT" ? "ok" : "bad";
+        const posClass = r.positivity_bugs === 0 ? "ok" : "bad";
+        const thomasLabel = r.thomas_is_dag ? "DAG" : (r.thomas_no_negative_cycles ? "No Neg Cycle" : "Neg Cycle OK");
+        return `<tr>
+          <td><code>${r.model_id}</code></td>
+          <td><span class="pill">${r.model_class}</span></td>
+          <td>${r.total_species} (${r.dynamic_species})</td>
+          <td>${r.reactions}</td>
+          <td><strong>${r.conservation_laws}</strong></td>
+          <td><span class="pill ${thermoClass}">${r.second_law_status}</span></td>
+          <td><span class="pill ${posClass}">${r.positivity_bugs}</span></td>
+          <td>${thomasLabel}</td>
+          <td>${r.certificates_verified}</td>
+        </tr>`;
+      }).join("");
+    }
+
+    async function loadBundledReport() {
+      try {
+        const resp = await fetch("../demos/biomodels/audit_report.json");
+        if (resp.ok) {
+          atlasRows = await resp.json();
+          renderAtlas();
+        }
+      } catch (_) {}
+    }
+
+    async function handleFile(file) {
+      const text = await file.text();
+      const card = document.getElementById("dropResultCard");
+      const out = document.getElementById("dropResult");
+      card.style.display = "block";
+      if (file.name.endsWith(".json")) {
+        const parsed = JSON.parse(text);
+        if (Array.isArray(parsed) && parsed.length && parsed[0].model_class) {
+          atlasRows = parsed;
+          renderAtlas();
+          out.textContent = `Loaded ${parsed.length} audited models into the Explorer table.`;
+          return;
+        }
+      }
+      if (!wasm) {
+        out.textContent = "WASM engine not built yet. Run:\n  wasm-pack build crates/organon-wasm --target web --out-dir ../../web/pkg\nOr inspect this file with the native CLI:\n  organon audit " + file.name;
+        return;
+      }
+      if (file.name.endsWith(".orgn")) {
+        out.textContent = JSON.stringify(JSON.parse(wasm.compile_orgn_json(text)), null, 2);
+      } else if (file.name.endsWith(".orgnc")) {
+        out.textContent = JSON.stringify(JSON.parse(wasm.verify_orgnc_json(text)), null, 2);
+      } else {
+        out.textContent = JSON.stringify(JSON.parse(wasm.audit_sbml_json(text)), null, 2);
+      }
+    }
+
+    const dz = document.getElementById("dropzone");
+    const fi = document.getElementById("fileInput");
+    dz.addEventListener("click", () => fi.click());
+    dz.addEventListener("dragover", e => { e.preventDefault(); dz.classList.add("drag"); });
+    dz.addEventListener("dragleave", () => dz.classList.remove("drag"));
+    dz.addEventListener("drop", e => { e.preventDefault(); dz.classList.remove("drag"); if (e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]); });
+    fi.addEventListener("change", () => { if (fi.files[0]) handleFile(fi.files[0]); });
+    document.getElementById("searchBox").addEventListener("input", renderAtlas);
+    document.getElementById("classFilter").addEventListener("change", renderAtlas);
+    document.getElementById("loadReportBtn").addEventListener("click", loadBundledReport);
+
+    loadBundledReport();
+  </script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+[package]
+name = "organon-oed"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Active Optimal Experimental Design (OED) maximizing guaranteed worst-case falsification of competing scientific hypotheses under certified sensor error."
+
+[dependencies]
+organon-numerics = { path = "../organon-numerics" }
+serde.workspace = true

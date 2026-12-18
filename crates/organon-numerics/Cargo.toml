@@ -1,0 +1,13 @@
+[package]
+name = "organon-numerics"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Outward-rounded IEEE-754 interval arithmetic, bit-exact f64->ExactRat conversion, dyadic outward coarsening, and coupled Picard ODE enclosure integrator."
+
+[dependencies]
+num-bigint.workspace = true
+num-integer.workspace = true
+num-rational.workspace = true
+num-traits.workspace = true
+serde.workspace = true

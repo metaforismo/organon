@@ -1,0 +1,29 @@
+[package]
+name = "organon-mcp"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Agent-Native MCP JSON-RPC 2.0 stdio server exposing all 8 atomic scientific verification, falsification, CEGIS, OED, and RLVR tools."
+
+[[bin]]
+name = "organon-mcp"
+path = "src/main.rs"
+
+[dependencies]
+num-bigint.workspace = true
+num-rational.workspace = true
+num-traits.workspace = true
+organon-cegis = { path = "../organon-cegis" }
+organon-cert = { path = "../organon-cert" }
+organon-certgen = { path = "../organon-certgen" }
+organon-dsl = { path = "../organon-dsl" }
+organon-eval = { path = "../organon-eval" }
+organon-falsify = { path = "../organon-falsify" }
+organon-ir = { path = "../organon-ir" }
+organon-numerics = { path = "../organon-numerics" }
+organon-oed = { path = "../organon-oed" }
+organon-sbml = { path = "../organon-sbml" }
+organon-sym = { path = "../organon-sym" }
+organon-thermo = { path = "../organon-thermo" }
+serde.workspace = true
+serde_json.workspace = true

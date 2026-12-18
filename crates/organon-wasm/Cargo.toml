@@ -1,0 +1,22 @@
+[package]
+name = "organon-wasm"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "100% client-side WebAssembly bindings for zero-server browser auditing of SBML, .orgn, and .orgnc certificates."
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+num-bigint.workspace = true
+num-traits.workspace = true
+organon-cegis = { path = "../organon-cegis" }
+organon-cert = { path = "../organon-cert" }
+organon-certgen = { path = "../organon-certgen" }
+organon-dsl = { path = "../organon-dsl" }
+organon-sbml = { path = "../organon-sbml" }
+organon-sym = { path = "../organon-sym" }
+organon-thermo = { path = "../organon-thermo" }
+serde_json.workspace = true
+wasm-bindgen.workspace = true

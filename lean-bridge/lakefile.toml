@@ -1,0 +1,22 @@
+name = "organon-bridge"
+version = "0.8.0"
+defaultTargets = ["OrganonBridge"]
+
+# Optional continuous-analysis lifting package (Mathlib / Physlib).
+# Kept strictly separate from `lean/` so `OrganonKernel` retains zero external
+# dependencies and < 3s build times.
+#
+# To build against Mathlib, uncomment the `[[require]]` block below and run `lake update && lake build`:
+#
+# [[require]]
+# name = "mathlib"
+# git = "https://github.com/leanprover-community/mathlib4"
+# rev = "v4.16.0"
+
+[[require]]
+name = "organon"
+path = "../lean"
+
+[[lean_lib]]
+name = "OrganonBridge"
+srcDir = "."

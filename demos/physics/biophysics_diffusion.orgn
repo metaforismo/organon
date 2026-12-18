@@ -1,0 +1,34 @@
+# Unified Organon Model (.orgn): Biophysics Diffusion + Reaction Scaling
+[model]
+id = "glycolysis_diffusion_coupled"
+domain = "biophysics"
+kernel_tcb = "organon-kernel-0.8"
+description = "Coupled transport-reaction regime combining continuum limit, well-mixed cytosol, and Buckingham Pi dimensionless groups (Damkohler, Reynolds, Knudsen)."
+
+[regime.non_relativistic_dilute]
+assumptions = [
+  { id = "phys.continuum_limit",   ontology = "PATO:0001025", expr = "Kn <= 1/100" },
+  { id = "bio.well_mixed_cytosol", ontology = "SBO:0000012",  expr = "Da <= 1/10" },
+  { id = "thermo.isothermal_310K", ontology = "CODATA:T",     expr = "T == 310" }
+]
+witness = { Kn = "1/1000", Da = "1/50", T = "310" }
+
+[buckingham_pi]
+quantities = [
+  { id = "L",   dim = { L = 1 } },
+  { id = "D",   dim = { L = 2, T = -1 } },
+  { id = "k",   dim = { T = -1 } },
+  { id = "rho", dim = { M = 1, L = -3 } },
+  { id = "v",   dim = { L = 1, T = -1 } },
+  { id = "mu",  dim = { M = 1, L = -1, T = -1 } },
+  { id = "lam", dim = { L = 1 } }
+]
+verify_groups = [
+  { name = "Damkohler", exponents = { k = 1, L = 2, D = -1 } },
+  { name = "Reynolds",  exponents = { rho = 1, v = 1, L = 1, mu = -1 } },
+  { name = "Knudsen",   exponents = { lam = 1, L = -1 } }
+]
+
+[audit]
+checks = ["buckingham_pi", "regime_witness"]
+risk_delta = "1/100"

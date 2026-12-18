@@ -1,0 +1,11 @@
+[package]
+name = "organon-cegis"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Counterexample-Guided Inductive Synthesis (CEGIS) for scientific breakthrough discovery: biological mechanism repair (Thomas/CRNT) and SI-dimensionally-constrained Physics operator synthesis."
+
+[dependencies]
+organon-ir = { path = "../organon-ir" }
+organon-sym = { path = "../organon-sym" }
+serde.workspace = true

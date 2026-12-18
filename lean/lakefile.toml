@@ -1,0 +1,23 @@
+name = "organon"
+version = "0.8.0"
+defaultTargets = ["OrganonKernel", "OrganonAudit", "OrganonDaemon"]
+
+[[lean_lib]]
+name = "OrganonKernel"
+srcDir = "src"
+
+[[lean_lib]]
+name = "OrganonDemos"
+srcDir = "src"
+
+[[lean_exe]]
+name = "organon-audit-bin"
+root = "OrganonAudit.Main"
+srcDir = "src"
+supportInterpreter = true
+
+[[lean_exe]]
+name = "organon-daemon"
+root = "OrganonDaemon.Main"
+srcDir = "src"
+supportInterpreter = true

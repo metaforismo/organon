@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/metaforismo/organon/spec/rlvr-protocol-v1.json",
+  "title": "Organon RLVR Verification Protocol v1",
+  "description": "Deterministic anti-reward-hacking verification contract for post-training and autonomous scientific agents (PyTorch/JAX/verl/OpenRLHF/MCP).",
+  "type": "object",
+  "properties": {
+    "request": {
+      "type": "object",
+      "required": [
+        "task_id",
+        "locked_spec_module",
+        "locked_target_prop",
+        "candidate_lean"
+      ],
+      "properties": {
+        "task_id": { "type": "string" },
+        "domain": { "enum": ["systems_biology", "physics", "biophysics"] },
+        "locked_spec_module": { "type": "string" },
+        "locked_target_prop": { "type": "string" },
+        "candidate_lean": { "type": "string" },
+        "candidate_solution_name": { "type": "string", "default": "solution" },
+        "max_heartbeats": { "type": "integer", "minimum": 1000, "default": 200000 }
+      }
+    },
+    "response": {
+      "type": "object",
+      "required": ["status", "reward", "cached", "latency_ms", "proof_hash", "axioms_used", "diagnostics"],
+      "properties": {
+        "status": {
+          "enum": ["VERIFIED", "REJECTED_LEXER", "COMPILE_ERROR", "AUDIT_REJECTED", "DAEMON_ERROR"]
+        },
+        "reward": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+        "cached": { "type": "boolean" },
+        "latency_ms": { "type": "integer", "minimum": 0 },
+        "proof_hash": { "type": "string", "description": "BLAKE3 hex digest" },
+        "axioms_used": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "diagnostics": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["error_kind", "message", "repair_hint"],
+            "properties": {
+              "line": { "type": ["integer", "null"] },
+              "col": { "type": ["integer", "null"] },
+              "error_kind": { "type": "string" },
+              "message": { "type": "string", "maxLength": 240 },
+              "repair_hint": { "type": "string" }
+            }
+          }
+        }
+      }
+    }
+  }
+}
