@@ -198,6 +198,47 @@ class OrganonWorkerPool:
             "organon_oed_design", {"hypotheses": hypotheses, "experiments": experiments}
         )
 
+    async def certify_ode(
+        self,
+        rhs: list[list[Any]],
+        y0: list[list[str]],
+        step_h: str,
+        steps: int = 10,
+        grid_den: int = 10_000,
+        model_id: str = "picard_ode",
+        emit_cert_path: str | None = None,
+        emit_lean_path: str | None = None,
+    ) -> dict[str, Any]:
+        args: dict[str, Any] = {
+            "model_id": model_id,
+            "rhs": rhs,
+            "y0": y0,
+            "step_h": step_h,
+            "steps": steps,
+            "grid_den": grid_den,
+        }
+        if emit_cert_path is not None:
+            args["emit_cert_path"] = emit_cert_path
+        if emit_lean_path is not None:
+            args["emit_lean_path"] = emit_lean_path
+        return await self.call_tool("organon_certify_ode", args)
+
+    async def list_resources(self) -> list[dict[str, Any]]:
+        proc = await self._queue.get()
+        try:
+            resp = await self._rpc(proc, "resources/list", {})
+            return resp["result"]["resources"]
+        finally:
+            await self._queue.put(proc)
+
+    async def list_prompts(self) -> list[dict[str, Any]]:
+        proc = await self._queue.get()
+        try:
+            resp = await self._rpc(proc, "prompts/list", {})
+            return resp["result"]["prompts"]
+        finally:
+            await self._queue.put(proc)
+
 
 class OrganonClient:
     """Synchronous single-process client for notebooks and scripts."""

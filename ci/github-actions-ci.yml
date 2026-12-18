@@ -85,9 +85,10 @@ jobs:
             --lean-dir lean
           ./target/debug/organon verify-cert /tmp/biophys.orgnc
           ./target/debug/organon export-antt /tmp/biophys.orgnc > /tmp/biophys.antt
-      - name: Run Demo 3 (Autonomous Discovery + Live RLVR), Mutation Audit (14/14) & organon_gym SDK Tests
+      - name: Run Demo 3 (Autonomous Discovery + Live RLVR), Layer-2 Defense-in-Depth (7/7), Mutation Audit (18/18) & organon_gym SDK Tests
         run: |
           export PATH="$HOME/.elan/bin:$PATH"
+          cargo test -p organon-eval --test daemon_defense_in_depth -- --nocapture
           python3 demos/discovery/run_discovery_demo.py
           PYTHONPATH=python/organon_gym python3 python/organon_gym/tests/test_organon_gym.py
           python3 scripts/mutation_audit.py

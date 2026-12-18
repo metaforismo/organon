@@ -154,13 +154,62 @@ theorem sparse_fubini_dot (n : Nat) (c : Nat → Int)
 -- PILLAR 1: CONSERVATION LAWS (Biology CRNT / Physics Mass & Charge)
 -- ============================================================================
 
+/-- Fast sparse dot product against a `NatBST Int`: skips `Int.mul`/`Int.add` completely
+    whenever species `r` is absent from the conservation law (95%+ of terms on large CRNTs). -/
+def colDotTree (cTree : NatBST Int) : SparseCol → Int
+  | [] => 0
+  | (r, val) :: rest =>
+    match cTree.get? r with
+    | none => colDotTree cTree rest
+    | some cv => cv * val + colDotTree cTree rest
+
+theorem colDotTree_eq_colDot (cTree : NatBST Int) (col : SparseCol) :
+    colDotTree cTree col = colDot (fun s => cTree.getD s 0) col := by
+  induction col with
+  | nil => rfl
+  | cons hd tl ih =>
+    rcases hd with ⟨r, val⟩
+    simp only [colDotTree, colDot]
+    rw [ih]
+    unfold NatBST.getD
+    cases cTree.get? r with
+    | none => simp
+    | some cv => rfl
+
+private theorem lt_of_blt {a b : Nat} (h : Nat.blt a b = true) : a < b :=
+  Nat.le_of_ble_eq_true h
+
+/-- Check species-index bounds `< n` ONCE per network using kernel-native `Nat.blt`. -/
+def isSparseColsBounded (n : Nat) (cols : List SparseCol) : Bool :=
+  cols.all fun col => col.all fun p => Nat.blt p.1 n
+
+theorem isSparseColsBounded_append (n : Nat) (c1 c2 : List SparseCol)
+    (h1 : isSparseColsBounded n c1 = true)
+    (h2 : isSparseColsBounded n c2 = true) :
+    isSparseColsBounded n (c1 ++ c2) = true := by
+  unfold isSparseColsBounded at *
+  rw [List.all_append, h1, h2]
+  rfl
+
+/-- Check zero dot product per conservation law using `colDotTree` + kernel-native `Int` BEq. -/
+def isZeroDotCert (cols : List SparseCol) (cTree : NatBST Int) : Bool :=
+  cols.all fun col => colDotTree cTree col == 0
+
+theorem isZeroDotCert_append (c1 c2 : List SparseCol) (cTree : NatBST Int)
+    (h1 : isZeroDotCert c1 cTree = true)
+    (h2 : isZeroDotCert c2 cTree = true) :
+    isZeroDotCert (c1 ++ c2) cTree = true := by
+  unfold isZeroDotCert at *
+  rw [List.all_append, h1, h2]
+  rfl
+
 def isConservationCert (n : Nat) (cols : List SparseCol) (cTree : NatBST Int) : Bool :=
   cols.all fun col =>
-    col.all (fun p => decide (p.1 < n)) &&
-    decide (colDot (fun s => cTree.getD s 0) col = 0)
+    col.all (fun p => Nat.blt p.1 n) &&
+    (colDotTree cTree col == 0)
 
 /-- Compositional chunking lemma: proves a full conservation certificate by combining
-    independently `by decide`-verified reaction chunks, keeping Lean 4 elaboration & kernel
+    independently verified reaction chunks, keeping Lean 4 elaboration & kernel
     reduction O(chunk_size) even on 1,000+ reaction genome-scale networks. -/
 theorem isConservationCert_append (n : Nat) (c1 c2 : List SparseCol) (cTree : NatBST Int)
     (h1 : isConservationCert n c1 cTree = true)
@@ -180,7 +229,31 @@ private theorem dualFluxSum_zero_of_zero_dot (c : Nat → Int) (colsW : List (Sp
     rw [hZero hd (List.Mem.head tl), Int.zero_mul, Int.zero_add]
     exact ih (fun cw h => hZero cw (List.Mem.tail _ h))
 
-/-- Universal conservation law: if `isConservationCert` holds via `by decide`,
+/-- Decoupled conservation theorem: bounds are checked ONCE for the network (`hBounded`),
+    and each conservation law checks ONLY `isZeroDotCert` with zero-weight short-circuiting. -/
+theorem conservation_of_bounded_and_zeroDot
+    (n : Nat) (cols : List SparseCol) (cTree : NatBST Int)
+    (hBounded : isSparseColsBounded n cols = true)
+    (hZeroDot : isZeroDotCert cols cTree = true)
+    (v : Nat → Int) :
+    sumFin n (fun i => cTree.getD i.val 0 * sparseMatVec (applyWeights cols v 0) i.val) = 0 := by
+  unfold isSparseColsBounded at hBounded
+  unfold isZeroDotCert at hZeroDot
+  rw [List.all_eq_true] at hBounded hZeroDot
+  have hB : ∀ cw ∈ applyWeights cols v 0, ∀ p ∈ cw.1, p.1 < n := by
+    intro cw hcw p hp
+    have hAll := hBounded cw.1 (mem_applyWeights hcw)
+    rw [List.all_eq_true] at hAll
+    exact lt_of_blt (hAll p hp)
+  have hDot : ∀ cw ∈ applyWeights cols v 0, colDot (fun s => cTree.getD s 0) cw.1 = 0 := by
+    intro cw hcw
+    have hEq := beq_iff_eq.mp (hZeroDot cw.1 (mem_applyWeights hcw))
+    rw [← colDotTree_eq_colDot]
+    exact hEq
+  rw [sparse_fubini_dot n (fun s => cTree.getD s 0) (applyWeights cols v 0) hB]
+  exact dualFluxSum_zero_of_zero_dot _ _ hDot
+
+/-- Universal conservation law: if `isConservationCert` holds via `by decide` / `rfl`,
     then `∑ c_i (N · v)_i = 0` holds for EVERY arbitrary kinetic rate vector `v : Nat → Int`. -/
 theorem conservation_for_all_kinetics
     (n : Nat) (cols : List SparseCol) (cTree : NatBST Int)
@@ -195,12 +268,14 @@ theorem conservation_for_all_kinetics
     rw [Bool.and_eq_true] at hpair
     have hAll := hpair.1
     rw [List.all_eq_true] at hAll
-    exact of_decide_eq_true (hAll p hp)
+    exact lt_of_blt (hAll p hp)
   have hDot : ∀ cw ∈ applyWeights cols v 0, colDot (fun s => cTree.getD s 0) cw.1 = 0 := by
     intro cw hcw
     have hpair := hCert cw.1 (mem_applyWeights hcw)
     rw [Bool.and_eq_true] at hpair
-    exact of_decide_eq_true hpair.2
+    have hEq := beq_iff_eq.mp hpair.2
+    rw [← colDotTree_eq_colDot]
+    exact hEq
   rw [sparse_fubini_dot n (fun s => cTree.getD s 0) (applyWeights cols v 0) hB]
   exact dualFluxSum_zero_of_zero_dot _ _ hDot
 

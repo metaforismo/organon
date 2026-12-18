@@ -144,6 +144,25 @@ pub fn emit_sparse_crnt_module(
             "def sparseRxns : List SparseRxn :=\n  {}\n\n",
             chain
         ));
+
+        // Prove species-index bounds ONCE for the entire network (not K times!)
+        for c_idx in 0..n_chunks {
+            out.push_str(&format!(
+                "private theorem rxns_bounded_chunk_{} :\n    isSparseColsBounded {} rxnChunk_{} = true := rfl\n\n",
+                c_idx, n_dyn, c_idx
+            ));
+        }
+        let mut b_proof = format!("rxns_bounded_chunk_{}", n_chunks - 1);
+        for c_idx in (0..n_chunks - 1).rev() {
+            b_proof = format!(
+                "(isSparseColsBounded_append {} _ _ rxns_bounded_chunk_{} {})",
+                n_dyn, c_idx, b_proof
+            );
+        }
+        out.push_str(&format!(
+            "theorem rxns_bounded :\n    isSparseColsBounded {} sparseRxns = true :=\n  {}\n\n",
+            n_dyn, b_proof
+        ));
     }
 
     for (k, c_sparse) in conservation_basis_sparse.iter().enumerate() {
@@ -160,32 +179,36 @@ pub fn emit_sparse_crnt_module(
         ));
         if !use_chunks {
             out.push_str(&format!(
-                "theorem cons_cert_{} :\n    isSparseConservationCert {} sparseRxns consTree_{} = true := by\n  decide\n\n",
+                "theorem cons_cert_{} :\n    isSparseConservationCert {} sparseRxns consTree_{} = true := rfl\n\n",
                 k, n_dyn, k
+            ));
+            out.push_str(&format!(
+                "theorem cons_law_{} (v : Nat → Int) :\n    sumFin {} (fun i => consTree_{}.getD i.val 0 * sparseMatVec (applyWeights sparseRxns v 0) i.val) = 0 :=\n  sparse_conservation_for_all_kinetics {} sparseRxns consTree_{} cons_cert_{} v\n\n",
+                k, n_dyn, k, n_dyn, k, k
             ));
         } else {
             for c_idx in 0..n_chunks {
                 out.push_str(&format!(
-                    "private theorem cons_cert_{}_chunk_{} :\n    isSparseConservationCert {} rxnChunk_{} consTree_{} = true := by\n  decide\n\n",
-                    k, c_idx, n_dyn, c_idx, k
+                    "private theorem cons_dot_{}_chunk_{} :\n    isZeroDotCert rxnChunk_{} consTree_{} = true := rfl\n\n",
+                    k, c_idx, c_idx, k
                 ));
             }
-            let mut proof = format!("cons_cert_{}_chunk_{}", k, n_chunks - 1);
+            let mut proof = format!("cons_dot_{}_chunk_{}", k, n_chunks - 1);
             for c_idx in (0..n_chunks - 1).rev() {
                 proof = format!(
-                    "(isSparseConservationCert_append {} _ _ consTree_{} cons_cert_{}_chunk_{} {})",
-                    n_dyn, k, k, c_idx, proof
+                    "(isZeroDotCert_append _ _ consTree_{} cons_dot_{}_chunk_{} {})",
+                    k, k, c_idx, proof
                 );
             }
             out.push_str(&format!(
-                "theorem cons_cert_{} :\n    isSparseConservationCert {} sparseRxns consTree_{} = true :=\n  {}\n\n",
-                k, n_dyn, k, proof
+                "theorem cons_dot_{} :\n    isZeroDotCert sparseRxns consTree_{} = true :=\n  {}\n\n",
+                k, k, proof
+            ));
+            out.push_str(&format!(
+                "theorem cons_law_{} (v : Nat → Int) :\n    sumFin {} (fun i => consTree_{}.getD i.val 0 * sparseMatVec (applyWeights sparseRxns v 0) i.val) = 0 :=\n  sparse_conservation_of_bounded_and_zeroDot {} sparseRxns consTree_{} rxns_bounded cons_dot_{} v\n\n",
+                k, n_dyn, k, n_dyn, k, k
             ));
         }
-        out.push_str(&format!(
-            "theorem cons_law_{} (v : Nat → Int) :\n    sumFin {} (fun i => consTree_{}.getD i.val 0 * sparseMatVec (applyWeights sparseRxns v 0) i.val) = 0 :=\n  sparse_conservation_for_all_kinetics {} sparseRxns consTree_{} cons_cert_{} v\n\n",
-            k, n_dyn, k, n_dyn, k, k
-        ));
     }
 
     out.push_str(&format!("end Audit_{}\n", safe));

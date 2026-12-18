@@ -129,10 +129,10 @@ MUTANTS: list[Mutant] = [
     Mutant(
         id="M11",
         crate="organon-cegis",
-        description="Accept arbitrary candidate edge in Bio CEGIS without checking Thomas impossibility break",
+        description="Invert cycle parity requirement in shortest_cycle_len_via (accept wrong-sign feedback)",
         rel_path="crates/organon-cegis/src/lib.rs",
-        old_str="                let reconciles = match observed {\n                    ObservedPhenomenon::SustainedOscillations => !w.no_negative_cycles,\n                    ObservedPhenomenon::Bistability => has_positive_cycle(n, &patched),\n                };",
-        new_str="                let _ = w; let reconciles = true;",
+        old_str="    let need_path_neg = if is_pos {\n        want_negative\n    } else {\n        !want_negative\n    };",
+        new_str="    let _ = is_pos; let need_path_neg = !want_negative;",
         check_cmd=["cargo", "test", "-p", "organon-cegis"],
     ),
     Mutant(
@@ -156,12 +156,53 @@ MUTANTS: list[Mutant] = [
     Mutant(
         id="M14",
         crate="OrganonKernel (Lean 4 TCB)",
-        description="Break sparse_fubini_dot conservation certificate dot-product check (accept nonzero dot)",
+        description="Break colDotTree zero-dot conservation check (accept nonzero dot)",
         rel_path="lean/src/OrganonKernel/LinearCert.lean",
-        old_str="    decide (colDot (fun s => cTree.getD s 0) col = 0)",
-        new_str="    decide (colDot (fun s => cTree.getD s 0) col = colDot (fun s => cTree.getD s 0) col)",
+        old_str="def isConservationCert (n : Nat) (cols : List SparseCol) (cTree : NatBST Int) : Bool :=\n  cols.all fun col =>\n    col.all (fun p => Nat.blt p.1 n) &&\n    (colDotTree cTree col == 0)",
+        new_str="def isConservationCert (n : Nat) (cols : List SparseCol) (cTree : NatBST Int) : Bool :=\n  cols.all fun col =>\n    col.all (fun p => Nat.blt p.1 n) &&\n    true",
         check_cmd=["lake", "build", "OrganonKernel"],
         cwd="lean",
+    ),
+    Mutant(
+        id="M15",
+        crate="OrganonKernel.Data.NatBST",
+        description="Swap left/right subtree branch in NatBST.get? binary search",
+        rel_path="lean/src/OrganonKernel/Data/NatBST.lean",
+        old_str="      match Nat.blt k key with\n      | true => l.get? k\n      | false => r.get? k",
+        new_str="      match Nat.blt k key with\n      | true => r.get? k\n      | false => l.get? k",
+        check_cmd=["lake", "build", "OrganonKernel", "OrganonDemos"],
+        cwd="lean",
+    ),
+    Mutant(
+        id="M16",
+        crate="organon-cert",
+        description="Disable Picard ODE multi-step junction continuity check in .orgnc micro-checker",
+        rel_path="crates/organon-cert/src/lib.rs",
+        old_str="                        if !prev[i].subset_of(&y_start[i]) {\n                            return Err(format!(\n                                \"PICARD_JUNCTION_DISCONTINUITY at step {} coord {}\",\n                                s_idx, i\n                            ));\n                        }",
+        new_str="                        let _ = (&prev[i], &y_start[i]);",
+        check_cmd=["cargo", "test", "-p", "organon-cert"],
+    ),
+    Mutant(
+        id="M17",
+        crate="organon-cegis",
+        description="Drop source-to-sink cascade closure bonus in Bio CEGIS MDL ranking",
+        rel_path="crates/organon-cegis/src/lib.rs",
+        old_str="                    let closure_bonus: u32 = if closes_source_to_sink { 3 } else { 0 };",
+        new_str="                    let closure_bonus: u32 = 0;",
+        check_cmd=["cargo", "test", "-p", "organon-cegis"],
+    ),
+    Mutant(
+        id="M18",
+        crate="OrganonDaemon (Layer 2)",
+        description="Disable parsed-AST set_option heartbeat bypass guard inside OrganonDaemon",
+        rel_path="lean/src/OrganonDaemon/Main.lean",
+        old_str="  if endFront.commands.any syntaxHasSetOption then\n    violations := violations.push \"HEARTBEAT_LIMIT_BYPASS:set_option_ast\"",
+        new_str="  if false && endFront.commands.any syntaxHasSetOption then\n    violations := violations.push \"HEARTBEAT_LIMIT_BYPASS:set_option_ast\"",
+        check_cmd=[
+            "sh",
+            "-c",
+            "(cd lean && lake build organon-daemon) && cargo test -p organon-eval --test daemon_defense_in_depth",
+        ],
     ),
 ]
 
@@ -212,6 +253,15 @@ def main() -> None:
             )
         finally:
             target.write_text(orig, encoding="utf-8")
+
+    # Restore clean Lean build artifacts after any Lean source mutations
+    subprocess.run(
+        ["lake", "build", "OrganonKernel", "OrganonDemos", "organon-audit-bin", "organon-daemon"],
+        cwd=str(REPO_ROOT / "lean"),
+        env=env,
+        capture_output=True,
+        check=True,
+    )
 
     print(f"\nMUTATION_SUMMARY: KILLED={killed}/{len(MUTANTS)} SURVIVED={survived}")
     out_path = REPO_ROOT / "docs" / "mutation_audit_results.json"

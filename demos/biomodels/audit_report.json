@@ -22,8 +22,8 @@
     "ambiguous_jacobian_edges": 0,
     "certificates_verified": 2,
     "blake3_hashes": [
-      "31730af467191f2510ec27ded2a635c51fbf0b27b2d078de67b2fb91ded8123e",
-      "dfbf22cbd781b59cbe29f732d042a05905d5a3b8d2a7c7116cb5f8afe1977fcd"
+      "6faeac645f5b082e5eb5cf8316b1c018dfeb781b2213e7056bdfb1d5aaca6003",
+      "07c130b019eab06d62c5425a158d3948291a463bdb879c9354c15f1660fb7dde"
     ]
   },
   {
@@ -50,8 +50,8 @@
     "ambiguous_jacobian_edges": 8,
     "certificates_verified": 2,
     "blake3_hashes": [
-      "d16af3ea8d20dbd30c9e9fd9ae556f536e68d181018b48c500c3b749d7f64340",
-      "cf10e241428ffe685e30daacda2575f9b74d844538b5a7f8c5bcbd617847e558"
+      "0710a57a3f5d55bbb3acf9a3146f15ee729e3cdddbd50128a773ee0347461886",
+      "06bbcadf78bf014b1c3985fabee365d50f140629438c9468b2b97777778343d6"
     ]
   },
   {
@@ -75,7 +75,7 @@
     "ambiguous_jacobian_edges": 3,
     "certificates_verified": 1,
     "blake3_hashes": [
-      "45a542f581ef288e437e1db83ca2a0bf71369274e57f81bd74957881adc507df"
+      "ee15b56314e529f04870589ea02c23f5a1711a5ac0bcbc38c21790c161671e8a"
     ]
   },
   {
@@ -101,8 +101,8 @@
     "ambiguous_jacobian_edges": 1,
     "certificates_verified": 2,
     "blake3_hashes": [
-      "abc3a69502069a7ab52f43b825aead81f4fa6484a583fb0692ff5cd60e02b542",
-      "61da7b09faf4c3c7b9886a74e8ffb80ff5a7e39ed5b8461aadc5684d721132cf"
+      "d786f4259f8ecd2acec8422cd316167b1a8feb6277d400c7b78481a222675a13",
+      "5979d21c53d48493c96e32d2223b4f5fca86e1232253fe5eaa391b5e8e02a3a3"
     ]
   },
   {
@@ -126,7 +126,7 @@
     "ambiguous_jacobian_edges": 0,
     "certificates_verified": 1,
     "blake3_hashes": [
-      "ea8fd6614f9e3ee3f40752bc3d1625c9a52c232386c84db737f7cc9f132df71c"
+      "77e61468f25abcb12212ccf1e83aba4ab88e9bd95514782ceed8970e42d7a0b4"
     ]
   },
   {
@@ -150,7 +150,7 @@
     "ambiguous_jacobian_edges": 3,
     "certificates_verified": 1,
     "blake3_hashes": [
-      "9c610351ebd5e03d2f9960b30f67c8fca5080db1bf57217066f4afd4a54d4f22"
+      "04407f606e6e135c5f13d36d99242605affa20f85e5bd845a1ff534f8afe5966"
     ]
   },
   {
@@ -186,18 +186,18 @@
     "ambiguous_jacobian_edges": 0,
     "certificates_verified": 12,
     "blake3_hashes": [
-      "bad1c8c8acb28c541cd7f462ec5e1175b6a9d06a3ac550c69a04fed308854f69",
-      "d30f434d885781af50f4014cc164877f961959d25755bea53f8edadc309411b6",
-      "7576b4673972e42b039b8ca99062b6940aacc559883b19ebfac84cfd6f59eaff",
-      "08186f49af5c37348271b250fc56b2d5b200e8ed26fec5719e12a322e81b3418",
-      "433bd2668171bc469e85094322e210ac8a0427f5e631762136a36e32471823c7",
-      "d86a5f6a6bbc1b8efd23edc0483b1b032526f04f087cf3dfa9c954d939995497",
-      "ab8cd9a4235c281f5423180deaff96446a0ac60bbdd56cdf5acca8f12926440b",
-      "127f31d0272563c188e5008e7567bbb1302524932057011af17cd4261c3d5632",
-      "62d43e1433ab3c27c65f8ba099ac8556c93a0600de688a912bf1b0cb110bf552",
-      "cd76248d9d04858ba5dfa8b46d06fe7df7584ad3741b6106ed5090b7184c7880",
-      "45ff7c9f527cbdacc12dc893ad5bb6967fc5b30792d0f83dd14e8e95d29e6717",
-      "3b74e296d2eac5703f1254e8a75c03a943d21199c46ef12b20e8302544085c49"
+      "0c0f706b589b6abd21a5de295ac940dcadc80f2f4520ea8c1fc6b291da6e716a",
+      "796b0400beaa33ece1dab5f95f697b725538bb0c950cd22732e4f0ea5bc283f1",
+      "742c92a0ed767926bcec33e9a04598e8bf59eb87063aca813243e10e076de1d7",
+      "ad72608f2eb46d218ef19a889421b41fb40c26439c822cfbcb3ce6447e983b13",
+      "e9800660fb8f9b77880426d148c96ba27361218f79f66459ccd483e3da6eefd9",
+      "7513ad2487a93ed3a947f8df6747666cb03aab454f5b8eb59350c3be62662337",
+      "89c13b06b5b9587e96ef2571227d38d80bdd5e091a3176e819ccfbbfc4bdcda7",
+      "b0bcaefad000f2d02f2cc0d9f3db17ee8e30f6dd6e709427af285b7a282d9882",
+      "36bd8e237829be32a7289d740d8311bfa398355ffea43d9b05fe7099a4705d1c",
+      "40573bffbbff6f47061c58b3f829ca939e8835c307b218f50e9806c526debabf",
+      "3761187f1c9da98957295d67c7a8fa42ad1900b9550dccbb76896d35c9fe8cc0",
+      "94a86aa5325c62f9037a69a86cbb669db4ffc90bf9f92e2f871695ca38326dbe"
     ]
   },
   {
@@ -225,10 +225,10 @@
     "ambiguous_jacobian_edges": 32,
     "certificates_verified": 4,
     "blake3_hashes": [
-      "24dbe575a7954191b1cd609800c926f50417e4fba5032372292883887f803bf8",
-      "ec662d7e950eda36bfb0d1224953b085d69d95ef7dc25d6f949d89bd881a5bd9",
-      "3c5970063d3b4987587a08fdebe3617c908dc0999645fb0d49fb4b491894dddb",
-      "650dd3fba2d89acd01a57f7b0cf7072ca301679b46aeb57b5d059dbdafe033c4"
+      "89dcde743118fe65aa018dac67ba7cdd9d455fde12852c35e3f6ab8dd3a5e1c4",
+      "15d875658892041a62f82714e1d6744c00b7e1530e270d8c820dcfefdcc4fb41",
+      "096e7d87134c47c3e198fc3853a377a3010671fc9388feed1a08cc3245852b5f",
+      "ba7b91f2ae36b9e509fb024146eb081e37bcd8ad15118b98ee104749a3b7cae6"
     ]
   },
   {
@@ -260,14 +260,14 @@
     "ambiguous_jacobian_edges": 0,
     "certificates_verified": 8,
     "blake3_hashes": [
-      "d886da8c20efac6c35eb748a00bf916ac898b27e21e7f19b8d0a4afd8f255bf1",
-      "40eaff67ca9f66f0766feeb5850544d8f2d8a121a23e6014fd75b3e047954e8a",
-      "bcbbef17a7c1dcd42109e00423b6183f1200c7b06463a03b14e40e5419a5abc9",
-      "93f709c10267bea1a630895aab5345956ef1c8f1a0adec5c7086f550627d4052",
-      "21083515f6644a61ee13dc8e31d30dc61d5a2b3d7389b5d0ca07a8fc339b9f85",
-      "4f9b4248d846b65dd7f61effc2aadde559d4ac9053a9bef335eb6b019077a127",
-      "7e22e5c95eb283e34553a132161b80bba570f4150c653780f4de25d239ed5931",
-      "e103c6fd8a0eba94e1719ed8c2adb541cc40baaa9ecdb0e049234b123c116b5f"
+      "0377600a45529bc672cbd02c8efbfed64da00c0dd7e4de279daf58c167b424b2",
+      "86c343e354be756c6c333cb6aceb2734a12b7284b122b557fcd4ddff1ff2b524",
+      "2599f19d59370dd1fb3225c2d631c9b67ca8e48ae05992c0cb29c1a2b6659ffc",
+      "a99a5b15e6a927ea8ea39331c50fa78e7ee50618a823fa106b5db55dcbe74279",
+      "91b5f5e09addc983e4b454da968432c1aece7581dad71ff7943b7cb77a0a3208",
+      "165553f7fa6c7905e6fe6e746bb49adf7c1433716d3b1178c1fb316c1f6ea5a4",
+      "6fcb044efe5e2089cdc5fe9d10fc32c745fc663eba16b9cf4d7044f7df1c6b73",
+      "97c70d889cd0c5e4f55529e827c475c7e033c1608e8b1803cc1341a026763f94"
     ]
   },
   {
@@ -315,8 +315,8 @@
     "ambiguous_jacobian_edges": 13,
     "certificates_verified": 2,
     "blake3_hashes": [
-      "856ed66d6f4c0122e5b04a7fea59a0803a5667ff4b66abc5f9e4233eb2111c41",
-      "b8063ee623c2b66296e4a4e227d747e9645ab3b59323feb28939a0a997f43c36"
+      "5b3e3216df4049acd98f36ac17347f5b1cacf1787a4e5077c9e90ebeadd3b541",
+      "552f5b5d2c1285fd1a952f34b718ba0aef2c48cce2c3df4cd2c91148e3c8b8e1"
     ]
   },
   {
@@ -344,10 +344,10 @@
     "ambiguous_jacobian_edges": 88,
     "certificates_verified": 4,
     "blake3_hashes": [
-      "8feb53d6ab36a0306a87f9c56049591635959e0da383730ffba3f8b2d8def84c",
-      "36c6f92b79fadf6eced19b687ca312f0dc94cdbf93c190c9371638dd7d6af70e",
-      "de92f83e9a6b73e4b3662a98242d49c6375d53fad7d0da96f299069545144e81",
-      "1b06d2e875c32ff799c380314354eca4e99e1443bdb6b367506447c7d5648b7d"
+      "648f18292e38562f3299d69fcc84794f04fdbec7ce900572d378adbf8ff8ae52",
+      "555e2555efa44f3ac998716a56c28ab9d67678ab2e315298941e32adedac09ce",
+      "f45773281ae6eebd4fe4e238bf1fd81df9957cf72462bb2013ace43812b4ad0a",
+      "91e22dca0b30cdc97d4ce3fae67e23d60b60fb20a34e922c222399a483b9c741"
     ]
   },
   {
@@ -371,7 +371,7 @@
     "ambiguous_jacobian_edges": 34,
     "certificates_verified": 1,
     "blake3_hashes": [
-      "fb5942de150956d44440d15b88f6ab1026ab551ca9cbd9b1b43167f86c355db9"
+      "c37b17aec2efe31ec16443cf46a64d2d379004e6957b4408f5596f3ae1f2531c"
     ]
   },
   {
@@ -399,10 +399,10 @@
     "ambiguous_jacobian_edges": 0,
     "certificates_verified": 4,
     "blake3_hashes": [
-      "f29f323d9bfc3605df03e58d945df4b987c270ec21a6f809dc995bfce1af2b15",
-      "0bfe0841c3b8481b0e407132e2bd71721aef2fc13b5d89d968d010d13c8446f3",
-      "722cd09d8e8b2cc66cb1b4ebbe23f43fe209c7f753e9aaa9e268966ddd9d29eb",
-      "eb5ff286a727d82e1ef09d59dccef40768eebc75cd73b478064767c0e67203bb"
+      "0facc0690fa186cea3dbea50bb1445bfb37f9a62374fdac5dcd6bff4df4e0c31",
+      "2a2d3e4b41be002902406663abebc98bdad9d1cdaeede40cbeec27f749b76f29",
+      "2ec8d6ab108b28f442c6b6c0938f29aae9a55069055647f2f9f5da74398cf790",
+      "c82a2daaa1f26427187f5b9613872fcbc082a087bf79cb75bfcadfe5dbc2d72b"
     ]
   },
   {
@@ -430,10 +430,10 @@
     "ambiguous_jacobian_edges": 0,
     "certificates_verified": 4,
     "blake3_hashes": [
-      "1a1ea88f0b031f561f3983912d6d3d1392d794c6baf4ae1dc2807bb8f0f834ba",
-      "919dba1a33f7f45f2de3c19e9eb33414a6720259cebf314f4cc758aa8a21a10d",
-      "0dc695dc7225fa2bb6ee986699eaaf0ec20e1c2b8229e8f7a86b793e368f353f",
-      "80ac576adc2c2c9615f0dd28e3e0707728e9387d3c07e7086ef1824dc2fb6804"
+      "34221fb7e897da85fc0573c4a1fe1e617ef4ba6c825d1296e58e3e8a6a703b24",
+      "1486ed14e3457b9a3c9596f50d0487b79642452ccbae4dd6b2a09cfad0fe65fc",
+      "5729c898f788329d238bfff971b4b68fcf298e0a0a3a2647d7454e7e330f9c84",
+      "046416686a216d825a9d85061c3cc39708299d2fb9d38bd1dbfc92362bc7d512"
     ]
   },
   {
@@ -460,9 +460,9 @@
     "ambiguous_jacobian_edges": 0,
     "certificates_verified": 3,
     "blake3_hashes": [
-      "5131101e1b01fa32d0fbc4f21593e020e343079943a7d1f0783f327b309d5d81",
-      "9b516e7ef9cc8d21b6de8b6a40b6b133bd27c5fc1bf42a84be55bf5e9e4b3d86",
-      "1e616cd2568e39b2b67d970b4949196aad64c76a9ab952f0aeb2813c0e352f7a"
+      "f3a8f00770c25a4d79b74bd52be6f0ada10fb606311db868ceef815e727c6260",
+      "e73cde83baed6ca20a247bbf7be2a65e0ad4b5907982f644cafa41c50cd70377",
+      "e061341deab0fb3cc25449dcf123ffb524839f9048bf4ffb8af1e6d997bc918b"
     ]
   },
   {
@@ -486,7 +486,7 @@
     "ambiguous_jacobian_edges": 31,
     "certificates_verified": 1,
     "blake3_hashes": [
-      "d6c1762dc8da4ce85546b5335fc7d5877295da255748290e0af7d3818f4588a2"
+      "7b4f55e449e142b737df92c53490ff0a3ffd9513bb7b65fc93714f435defe568"
     ]
   },
   {
@@ -517,13 +517,13 @@
     "ambiguous_jacobian_edges": 6,
     "certificates_verified": 7,
     "blake3_hashes": [
-      "3ccc4232512421e6bcd03da0a73b1d88335d5d1b0de765aef567f8380f57667d",
-      "9e7c5dc4821b2dc31b42baf0f469681c4e0e92d48fe3c5fc583cdff0599a2df3",
-      "48d6d738a1ceb7c0e5abe7450dec203771b6e10bef2e07379d0b3252780040f8",
-      "9daf89594fa6864578a7ad179d17c0762a926cb50388678bafb703b956f09a6c",
-      "b909ab969cd35b966138e00181a930c793a8c957cf1105f76e82b901fde6c9e1",
-      "36d6ed702b2778f1b4c51cbf76a54fb3575ecfabd21be0c3098b92cd8cdd64a3",
-      "4f38757d8af191eb008fc6aa8520b03f0100619f79e80f5877163fb7e7ed28e6"
+      "94e5618b433c61a6179589f4482e31c0ae6eb6c3adcd6c29a5c481deec2eb37b",
+      "56b49b36607deb37fbcd58371ed694d02b3470746d98d38417db73dce6b4f58b",
+      "19a3f038c27e91374e81ca1afab70d5d6c6578955076600ae16914582bbb8b7d",
+      "0587f8984f0c5b9c7d118ddc4ea61feeabcacf2cc5f5d7daf7934fbbfa80f845",
+      "45654ae7ce665166a27a731bf703b22f99db1f6789d34efa8dbae418e6dace11",
+      "ee8981e25ce6e812e4c9328183cfd2bdad3e44ac926313f0b9220c8d5b2c42ba",
+      "beaf9d870915434a32d8fc79ccc731b25dc412020f7d542579fb3ff518561599"
     ]
   },
   {
@@ -552,8 +552,8 @@
     "ambiguous_jacobian_edges": 63,
     "certificates_verified": 2,
     "blake3_hashes": [
-      "80a5231593f3cce540551597fa43f3407ac4e0c9b00761c6d4e729805be969ad",
-      "63e49d97ed8f80af3e973babbf391bf56ef882cd06a3c5096905a7679ae08dff"
+      "89ad2e7b802ea16e860948cb3579359a9bc6be7448670d384886cf63ec7581f7",
+      "92184301fc30a544756ff3499cfea30f665558199a42527c0793a6113571eb80"
     ]
   },
   {
@@ -589,11 +589,11 @@
     "ambiguous_jacobian_edges": 99,
     "certificates_verified": 5,
     "blake3_hashes": [
-      "2b6a68018c002868aacc377324b4f54bbde5cddea216f456bdeac606e873a977",
-      "4cb3879141dce538639dec760ee40fb3a231abc7376621c0d00c253bdbb52739",
-      "26af9078f86a6ea414aa72baee7e0d599afa8f1b90b4ea756b2b054fa187af2b",
-      "8e5b017444ddbe8200c14c15ebd843c4f4cbbb83c1994c8c218d14fe3e878d35",
-      "851e8ced5e693e941d73b6e53c6f4de72f5d4266660e905ba361cf168a96a788"
+      "8cf5b6011dece82829468f51ae8bd9a706f990ae91b1897b087c2673d08884ab",
+      "19003f21ee8229f40dcd9fe159725b8d7e390797cb057d24157870dcb2c94bff",
+      "777fe6f11f5cc528e9e9d6503cc6049d9a25809567ef28dbb4c33c6bf1ca1b68",
+      "96007899b07133c8f378dcfd2170f82106381929d31f4fbf1687eb7319176cf5",
+      "f15744774feaa3045044da5fef6c8df441c8a2b0ae033b28c7fd02fd64b59aa9"
     ]
   }
 ]

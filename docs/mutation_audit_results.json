@@ -4,97 +4,125 @@
     "crate": "organon-ir",
     "description": "Break exact decimal parsing exponent scaling",
     "status": "KILLED",
-    "duration_s": 3.95
+    "duration_s": 3.97
   },
   {
     "id": "M02",
     "crate": "organon-numerics",
     "description": "Round Picard interval INWARD instead of OUTWARD (breaks containment soundness)",
     "status": "KILLED",
-    "duration_s": 3.22
+    "duration_s": 2.86
   },
   {
     "id": "M03",
     "crate": "organon-sbml",
     "description": "Skip SBML <functionDefinition> beta-inlining parameter substitution",
     "status": "KILLED",
-    "duration_s": 7.0
+    "duration_s": 7.48
   },
   {
     "id": "M04",
     "crate": "organon-sym",
     "description": "Drop DAE AssignmentRule awareness in boundary positivity audit (reintroduces Teusink vATP false positive)",
     "status": "KILLED",
-    "duration_s": 3.74
+    "duration_s": 3.83
   },
   {
     "id": "M05",
     "crate": "organon-sym",
     "description": "Invert negative-edge color parity in Thomas Harary 2-coloring",
     "status": "KILLED",
-    "duration_s": 3.38
+    "duration_s": 3.58
   },
   {
     "id": "M06",
     "crate": "organon-thermo",
     "description": "Drop internal-vs-exchange reaction partition in 2nd-Law Farkas audit",
     "status": "KILLED",
-    "duration_s": 6.29
+    "duration_s": 6.64
   },
   {
     "id": "M07",
     "crate": "organon-certgen",
     "description": "Break balanced NatBST midpoint recursion",
     "status": "KILLED",
-    "duration_s": 6.75
+    "duration_s": 7.32
   },
   {
     "id": "M08",
     "crate": "organon-cert",
     "description": "Omit tcb_hash from .orgnc BLAKE3 seal (allows forged TCB hash)",
     "status": "KILLED",
-    "duration_s": 4.83
+    "duration_s": 4.85
   },
   {
     "id": "M09",
     "crate": "organon-cert",
     "description": "Allow vacuous all-zero conservation vector in .orgnc micro-checker",
     "status": "KILLED",
-    "duration_s": 3.89
+    "duration_s": 3.92
   },
   {
     "id": "M10",
     "crate": "organon-falsify",
     "description": "Skip QuickXplain splitting and return full assumption set instead of minimal MUS",
     "status": "KILLED",
-    "duration_s": 4.61
+    "duration_s": 4.86
   },
   {
     "id": "M11",
     "crate": "organon-cegis",
-    "description": "Accept arbitrary candidate edge in Bio CEGIS without checking Thomas impossibility break",
+    "description": "Invert cycle parity requirement in shortest_cycle_len_via (accept wrong-sign feedback)",
     "status": "KILLED",
-    "duration_s": 5.54
+    "duration_s": 6.06
   },
   {
     "id": "M12",
     "crate": "organon-oed",
     "description": "Ignore sensor half-width inflation in OED interval clique calculation",
     "status": "KILLED",
-    "duration_s": 2.76
+    "duration_s": 2.69
   },
   {
     "id": "M13",
     "crate": "organon-eval",
     "description": "Disable raw-string quote-smuggling defense in lexer_gate",
     "status": "KILLED",
-    "duration_s": 6.26
+    "duration_s": 5.45
   },
   {
     "id": "M14",
     "crate": "OrganonKernel (Lean 4 TCB)",
-    "description": "Break sparse_fubini_dot conservation certificate dot-product check (accept nonzero dot)",
+    "description": "Break colDotTree zero-dot conservation check (accept nonzero dot)",
     "status": "KILLED",
-    "duration_s": 1.28
+    "duration_s": 1.49
+  },
+  {
+    "id": "M15",
+    "crate": "OrganonKernel.Data.NatBST",
+    "description": "Swap left/right subtree branch in NatBST.get? binary search",
+    "status": "KILLED",
+    "duration_s": 0.74
+  },
+  {
+    "id": "M16",
+    "crate": "organon-cert",
+    "description": "Disable Picard ODE multi-step junction continuity check in .orgnc micro-checker",
+    "status": "KILLED",
+    "duration_s": 4.33
+  },
+  {
+    "id": "M17",
+    "crate": "organon-cegis",
+    "description": "Drop source-to-sink cascade closure bonus in Bio CEGIS MDL ranking",
+    "status": "KILLED",
+    "duration_s": 3.0
+  },
+  {
+    "id": "M18",
+    "crate": "OrganonDaemon (Layer 2)",
+    "description": "Disable parsed-AST set_option heartbeat bypass guard inside OrganonDaemon",
+    "status": "KILLED",
+    "duration_s": 13.31
   }
 ]

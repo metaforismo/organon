@@ -70,6 +70,13 @@ partial def walkDeps (env : Environment) (baseEnv : Environment) (name : Name) :
         for d in val.getUsedConstantsAsSet do
           walkDeps env baseEnv d
 
+/-- Recursively detect any `set_option` command anywhere in the parsed Lean 4 Syntax AST
+    (catches both top-level `set_option` and scoped `set_option ... in ...` bypasses). -/
+partial def syntaxHasSetOption : Syntax → Bool
+  | .node _ kind args =>
+    kind == `Lean.Parser.Command.set_option || args.any syntaxHasSetOption
+  | _ => false
+
 /-- Evaluate and audit a candidate proof strictly IN MEMORY against `baseEnv`. -/
 def evalInMemory (baseEnv : Environment) (targetProp : Name) (candSol : Name)
     (maxHeartbeats : Nat) (source : String) : IO Json := do
@@ -100,6 +107,9 @@ def evalInMemory (baseEnv : Environment) (targetProp : Name) (candSol : Name)
   let mut violations : Array String := #[]
   let mut axiomsFound : Array Name := #[]
   let mut visitedCount : Nat := 0
+  -- Reject any `set_option` command anywhere in parsed AST (including scoped `set_option ... in ...`)
+  if endFront.commands.any syntaxHasSetOption then
+    violations := violations.push "HEARTBEAT_LIMIT_BYPASS:set_option_ast"
   -- Verify candidate did not raise maxHeartbeats in active scopes
   for sc in endFront.commandState.scopes do
     let hb := sc.opts.getNat `maxHeartbeats maxHeartbeats

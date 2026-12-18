@@ -8,16 +8,19 @@ use organon_cegis::{
     physics_cegis::{synthesize_dimensional_physics_correction, PhysicalQuantitySpec},
     synthesize_minimal_mechanism_repairs, ObservedPhenomenon,
 };
-use organon_cert::{verify_bundle_independent, CertificatePayload, OrganonBundle};
+use organon_cert::{
+    verify_bundle_independent, CertIntervalQ, CertPicardStep, CertPolyQ, CertificatePayload,
+    OrganonBundle,
+};
 use organon_certgen::{
-    emit_sparse_crnt_module, emit_thermo_potential_module, emit_thomas_module,
-    scale_sparse_rxns_to_int, sparse_left_nullspace_int,
+    emit_picard_trajectory_module, emit_sparse_crnt_module, emit_thermo_potential_module,
+    emit_thomas_module, scale_sparse_rxns_to_int, sparse_left_nullspace_int,
 };
 use organon_dsl::{compile_orgn, parse_orgn};
 use organon_eval::{generate_semantic_mutants, AgentVerifyRequest, OrganonAgentRuntime};
 use organon_falsify::compute_scalable_blame;
-use organon_ir::UnitDim;
-use organon_numerics::Interval;
+use organon_ir::{parse_decimal_exact, UnitDim};
+use organon_numerics::{integrate_coupled_picard, Interval, PolyQ, RationalInterval};
 use organon_oed::{design_optimal_falsification_experiment, ExperimentCandidate};
 use organon_sbml::parse_sbml;
 use organon_sym::{
@@ -181,9 +184,153 @@ fn tool_manifest() -> Value {
                     "properties": { "cert_path": { "type": "string" } },
                     "required": ["cert_path"]
                 }
+            },
+            {
+                "name": "organon_certify_ode",
+                "description": "Certify a coupled nonlinear polynomial ODE system via exact outward-rounded Picard-Lindelöf interval integration (`integrate_coupled_picard`), cross-verify every step and junction via .orgnc (< 1 ms), and optionally emit a zero-sorry Lean 4 module.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "model_id": { "type": "string", "default": "picard_ode" },
+                        "rhs": {
+                            "type": "array",
+                            "description": "List of polynomial equations; each polynomial is a list of [monomial, exact_coeff_str] where monomial is [[var_idx, exp], ...]."
+                        },
+                        "y0": {
+                            "type": "array",
+                            "description": "Initial exact rational intervals [[lo_str, hi_str], ...]."
+                        },
+                        "step_h": { "type": "string", "description": "Exact step size, e.g. '1/20' or '0.05'." },
+                        "steps": { "type": "integer", "default": 10 },
+                        "grid_den": { "type": "integer", "default": 10000 },
+                        "emit_cert_path": { "type": "string" },
+                        "emit_lean_path": { "type": "string" }
+                    },
+                    "required": ["rhs", "y0", "step_h"]
+                }
             }
         ]
     })
+}
+
+fn resource_manifest() -> Value {
+    json!({
+        "resources": [
+            {
+                "uri": "organon://docs/agents",
+                "name": "AGENTS.md",
+                "description": "Non-negotiable Organon engineering invariants, fast commands, and Break-to-Prove contract verification rules.",
+                "mimeType": "text/markdown"
+            },
+            {
+                "uri": "organon://docs/skill",
+                "name": "organon-science SKILL.md",
+                "description": "4-step autonomous scientific discovery & verification workflow skill.",
+                "mimeType": "text/markdown"
+            },
+            {
+                "uri": "organon://docs/threat-model",
+                "name": "THREAT_MODEL.md",
+                "description": "Trust boundaries across OrganonKernel, .orgnc micro-checker, RLVR 3-layer gate, and synthesis oracles.",
+                "mimeType": "text/markdown"
+            },
+            {
+                "uri": "organon://spec/rlvr-v1",
+                "name": "RLVR Protocol v1 JSON Schema",
+                "description": "Strict schema for spec-locked RLVR verification requests and compact diagnostics.",
+                "mimeType": "application/json"
+            },
+            {
+                "uri": "organon://spec/orgnc-v1",
+                "name": ".orgnc Certificate v1 JSON Schema",
+                "description": "Schema for kernel-agnostic BLAKE3-sealed scientific certificate bundles.",
+                "mimeType": "application/json"
+            }
+        ]
+    })
+}
+
+fn read_resource(uri: &str) -> Result<Value, String> {
+    let rel_path = match uri {
+        "organon://docs/agents" => ("AGENTS.md", "text/markdown"),
+        "organon://docs/skill" => ("skills/organon-science/SKILL.md", "text/markdown"),
+        "organon://docs/threat-model" => ("THREAT_MODEL.md", "text/markdown"),
+        "organon://spec/rlvr-v1" => ("spec/rlvr-protocol-v1.json", "application/json"),
+        "organon://spec/orgnc-v1" => ("spec/orgnc-v1.schema.json", "application/json"),
+        other => return Err(format!("Unknown resource URI: {}", other)),
+    };
+    let text = std::fs::read_to_string(rel_path.0)
+        .map_err(|e| format!("Failed reading {}: {}", rel_path.0, e))?;
+    Ok(json!({
+        "contents": [{
+            "uri": uri,
+            "mimeType": rel_path.1,
+            "text": text
+        }]
+    }))
+}
+
+fn prompt_manifest() -> Value {
+    json!({
+        "prompts": [
+            {
+                "name": "scientific_breakthrough_loop",
+                "description": "Run the full 4-step Organon discovery workflow (inspect -> certify -> falsify -> CEGIS + OED) on a scientific model.",
+                "arguments": [{ "name": "model_path", "required": true }]
+            },
+            {
+                "name": "break_to_prove_audit",
+                "description": "Apply the Rattle Break-to-Prove discipline: deliberately inject plausible bugs into a certificate or theorem contract and verify tests reject every mutant.",
+                "arguments": [{ "name": "target_module", "required": true }]
+            }
+        ]
+    })
+}
+
+fn get_prompt(name: &str, args: &Value) -> Result<Value, String> {
+    match name {
+        "scientific_breakthrough_loop" => {
+            let model_path = args
+                .get("model_path")
+                .and_then(|v| v.as_str())
+                .unwrap_or("<model_path>");
+            Ok(json!({
+                "messages": [{
+                    "role": "user",
+                    "content": {
+                        "type": "text",
+                        "text": format!(
+                            "Execute the Organon scientific discovery loop on `{}`:\n\
+                             1. Call `organon_inspect` to classify the model and check conservation, 2nd Law Farkas, positivity, and Thomas rules.\n\
+                             2. Call `organon_certify` to seal & verify `.orgnc` certificates.\n\
+                             3. If empirical data conflict with predictions, call `organon_falsify` (QuickXplain + Reiter HST) with explicit risk `delta`.\n\
+                             4. Call `organon_cegis_repair` to synthesize minimal missing mechanisms and `organon_oed_design` to pick the next optimal discriminating experiment.",
+                            model_path
+                        )
+                    }
+                }]
+            }))
+        }
+        "break_to_prove_audit" => {
+            let target = args
+                .get("target_module")
+                .and_then(|v| v.as_str())
+                .unwrap_or("<target_module>");
+            Ok(json!({
+                "messages": [{
+                    "role": "user",
+                    "content": {
+                        "type": "text",
+                        "text": format!(
+                            "Audit `{}` using Organon's Break-to-Prove discipline: deliberately inject plausible logic bugs one at a time, confirm tests/Lean reject every single mutant, strengthen tests for any survivor, restore clean code, and report kill rate.",
+                            target
+                        )
+                    }
+                }]
+            }))
+        }
+        other => Err(format!("Unknown prompt: {}", other)),
+    }
 }
 
 fn dispatch_tool(name: &str, args: &Value, runtime: &OrganonAgentRuntime) -> Result<Value, String> {
@@ -732,6 +879,136 @@ fn dispatch_tool(name: &str, args: &Value, runtime: &OrganonAgentRuntime) -> Res
                 }))
             }
         }
+        "organon_certify_ode" => {
+            let model_id = args
+                .get("model_id")
+                .and_then(|v| v.as_str())
+                .unwrap_or("picard_ode")
+                .to_string();
+            let rhs_json = args
+                .get("rhs")
+                .and_then(|v| v.as_array())
+                .ok_or("Missing rhs array")?;
+            let y0_json = args
+                .get("y0")
+                .and_then(|v| v.as_array())
+                .ok_or("Missing y0 array")?;
+            let step_h_str = args
+                .get("step_h")
+                .and_then(|v| v.as_str())
+                .ok_or("Missing step_h string")?;
+            let steps = args.get("steps").and_then(|v| v.as_u64()).unwrap_or(10) as usize;
+            let grid_den = args
+                .get("grid_den")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(10_000);
+
+            let mut rhs: Vec<PolyQ> = Vec::with_capacity(rhs_json.len());
+            let mut rhs_cert: Vec<CertPolyQ> = Vec::with_capacity(rhs_json.len());
+            for eq in rhs_json {
+                let terms_arr = eq.as_array().ok_or("Each rhs equation must be an array")?;
+                let mut poly = Vec::new();
+                let mut poly_c = Vec::new();
+                for t in terms_arr {
+                    let pair = t
+                        .as_array()
+                        .ok_or("Each term must be [monomial, coeff_str]")?;
+                    if pair.len() != 2 {
+                        return Err("Each term must be [monomial, coeff_str]".to_string());
+                    }
+                    let mut mono = Vec::new();
+                    for f in pair[0].as_array().ok_or("Monomial must be array")? {
+                        let fa = f.as_array().ok_or("Monomial factor must be [var, exp]")?;
+                        if fa.len() != 2 {
+                            return Err("Monomial factor must be [var, exp]".to_string());
+                        }
+                        let v = fa[0].as_u64().ok_or("var index must be uint")? as usize;
+                        let e = fa[1].as_u64().ok_or("exp must be uint")? as u32;
+                        mono.push((v, e));
+                    }
+                    let c_str = pair[1]
+                        .as_str()
+                        .ok_or("coeff must be exact rational string")?;
+                    let c_rat = parse_decimal_exact(c_str).map_err(|e| e.to_string())?;
+                    poly.push((mono.clone(), c_rat));
+                    poly_c.push((mono, c_str.to_string()));
+                }
+                rhs.push(poly);
+                rhs_cert.push(poly_c);
+            }
+
+            let mut y0 = Vec::with_capacity(y0_json.len());
+            for iv in y0_json {
+                let pair = iv.as_array().ok_or("Each y0 entry must be [lo, hi]")?;
+                if pair.len() != 2 {
+                    return Err("Each y0 entry must be [lo, hi]".to_string());
+                }
+                let lo = parse_decimal_exact(pair[0].as_str().ok_or("lo must be str")?)
+                    .map_err(|e| e.to_string())?;
+                let hi = parse_decimal_exact(pair[1].as_str().ok_or("hi must be str")?)
+                    .map_err(|e| e.to_string())?;
+                y0.push(RationalInterval::new(lo, hi));
+            }
+            let h = parse_decimal_exact(step_h_str).map_err(|e| e.to_string())?;
+            let traj = integrate_coupled_picard(&rhs, &y0, &h, steps, &BigInt::from(grid_den))?;
+
+            let fmt_iv = |iv: &RationalInterval| CertIntervalQ {
+                lo: format!("{}/{}", iv.lo.numer(), iv.lo.denom()),
+                hi: format!("{}/{}", iv.hi.numer(), iv.hi.denom()),
+            };
+            let cert_steps: Vec<CertPicardStep> = traj
+                .iter()
+                .map(|st| CertPicardStep {
+                    y_start: st.y_start.iter().map(fmt_iv).collect(),
+                    apriori_box: st.apriori_box.iter().map(fmt_iv).collect(),
+                    y_end: st.y_end.iter().map(fmt_iv).collect(),
+                    h: format!("{}/{}", st.h.numer(), st.h.denom()),
+                })
+                .collect();
+
+            let bundle = OrganonBundle::seal(
+                model_id.clone(),
+                runtime.tcb_hash.clone(),
+                CertificatePayload::CoupledPicardODE {
+                    rhs: rhs_cert,
+                    steps: cert_steps,
+                },
+            );
+            verify_bundle_independent(&bundle)?;
+
+            if let Some(cp) = args.get("emit_cert_path").and_then(|v| v.as_str()) {
+                let raw = serde_json::to_string_pretty(&bundle).map_err(|e| e.to_string())?;
+                std::fs::write(cp, raw).map_err(|e| e.to_string())?;
+            }
+            if let Some(lp) = args.get("emit_lean_path").and_then(|v| v.as_str()) {
+                let lean_src = emit_picard_trajectory_module(&model_id, &rhs, &traj);
+                std::fs::write(lp, lean_src).map_err(|e| e.to_string())?;
+            }
+
+            let final_box: Vec<[f64; 2]> = traj
+                .last()
+                .map(|st| {
+                    st.y_end
+                        .iter()
+                        .map(|iv| {
+                            let lo = iv.lo.numer().to_string().parse::<f64>().unwrap_or(0.0)
+                                / iv.lo.denom().to_string().parse::<f64>().unwrap_or(1.0);
+                            let hi = iv.hi.numer().to_string().parse::<f64>().unwrap_or(0.0)
+                                / iv.hi.denom().to_string().parse::<f64>().unwrap_or(1.0);
+                            [lo, hi]
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+
+            Ok(json!({
+                "model_id": model_id,
+                "steps_certified": traj.len(),
+                "final_box_approx": final_box,
+                "content_blake3": bundle.content_blake3,
+                "microchecker_verified": true
+            }))
+        }
         other => Err(format!("Unknown MCP tool: {}", other)),
     }
 }
@@ -767,8 +1044,12 @@ fn main() {
                 id,
                 result: Some(json!({
                     "protocolVersion": "2024-11-05",
-                    "serverInfo": { "name": "organon-mcp", "version": "0.8.0" },
-                    "capabilities": { "tools": {} }
+                    "serverInfo": { "name": "organon-mcp", "version": "1.0.0" },
+                    "capabilities": {
+                        "tools": {},
+                        "resources": {},
+                        "prompts": {}
+                    }
                 })),
                 error: None,
             },
@@ -784,6 +1065,57 @@ fn main() {
                 result: Some(tool_manifest()),
                 error: None,
             },
+            "resources/list" => JsonRpcResp {
+                jsonrpc: "2.0",
+                id,
+                result: Some(resource_manifest()),
+                error: None,
+            },
+            "resources/read" => {
+                let uri = req.params.get("uri").and_then(|v| v.as_str()).unwrap_or("");
+                match read_resource(uri) {
+                    Ok(payload) => JsonRpcResp {
+                        jsonrpc: "2.0",
+                        id,
+                        result: Some(payload),
+                        error: None,
+                    },
+                    Err(msg) => JsonRpcResp {
+                        jsonrpc: "2.0",
+                        id,
+                        result: None,
+                        error: Some(json!({ "code": -32602, "message": msg })),
+                    },
+                }
+            }
+            "prompts/list" => JsonRpcResp {
+                jsonrpc: "2.0",
+                id,
+                result: Some(prompt_manifest()),
+                error: None,
+            },
+            "prompts/get" => {
+                let name = req
+                    .params
+                    .get("name")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("");
+                let pargs = req.params.get("arguments").cloned().unwrap_or(json!({}));
+                match get_prompt(name, &pargs) {
+                    Ok(payload) => JsonRpcResp {
+                        jsonrpc: "2.0",
+                        id,
+                        result: Some(payload),
+                        error: None,
+                    },
+                    Err(msg) => JsonRpcResp {
+                        jsonrpc: "2.0",
+                        id,
+                        result: None,
+                        error: Some(json!({ "code": -32602, "message": msg })),
+                    },
+                }
+            }
             "tools/call" => {
                 let tool_name = req
                     .params

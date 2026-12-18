@@ -631,5 +631,63 @@ mod tests {
             },
         );
         assert!(verify_bundle_independent(&vacuous_pi).is_err());
+
+        // 4. Multi-step CoupledPicardODE junction continuity MUST reject discontinuous steps!
+        // Simple ODE: dy/dt = 0 => y remains constant in [1, 1]
+        let valid_step = CertPicardStep {
+            y_start: vec![CertIntervalQ {
+                lo: "1".into(),
+                hi: "1".into(),
+            }],
+            apriori_box: vec![CertIntervalQ {
+                lo: "1".into(),
+                hi: "1".into(),
+            }],
+            y_end: vec![CertIntervalQ {
+                lo: "1".into(),
+                hi: "1".into(),
+            }],
+            h: "1/10".into(),
+        };
+        let valid_picard = OrganonBundle::seal(
+            "picard_valid_2step".into(),
+            "tcb_demo".into(),
+            CertificatePayload::CoupledPicardODE {
+                rhs: vec![vec![]],
+                steps: vec![valid_step.clone(), valid_step.clone()],
+            },
+        );
+        assert!(verify_bundle_independent(&valid_picard).is_ok());
+
+        // Teleporting y_start from [1, 1] to [2, 2] at step 1 MUST be rejected!
+        let broken_step2 = CertPicardStep {
+            y_start: vec![CertIntervalQ {
+                lo: "2".into(),
+                hi: "2".into(),
+            }],
+            apriori_box: vec![CertIntervalQ {
+                lo: "2".into(),
+                hi: "2".into(),
+            }],
+            y_end: vec![CertIntervalQ {
+                lo: "2".into(),
+                hi: "2".into(),
+            }],
+            h: "1/10".into(),
+        };
+        let broken_picard = OrganonBundle::seal(
+            "picard_broken_junction".into(),
+            "tcb_demo".into(),
+            CertificatePayload::CoupledPicardODE {
+                rhs: vec![vec![]],
+                steps: vec![valid_step, broken_step2],
+            },
+        );
+        let err = verify_bundle_independent(&broken_picard).unwrap_err();
+        assert!(
+            err.contains("PICARD_JUNCTION_DISCONTINUITY"),
+            "Unexpected error: {}",
+            err
+        );
     }
 }

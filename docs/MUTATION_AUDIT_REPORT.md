@@ -1,18 +1,21 @@
-# Organon Mutation & Contract-Strength Audit (`v0.9.0`)
+# Organon Mutation & Contract-Strength Audit (`v1.0.0`)
 
-Following the *"Break-to-Prove"* contract verification discipline ("a contract can be too weak and still prove; deliberately break the implementation one bug at a time and verify the build and tests refuse every mutation"), we ran an automated 14-mutant bug-injection campaign (`scripts/mutation_audit.py`) across the Lean 4 TCB and core Rust crates.
+Following the *"Break-to-Prove"* contract verification discipline ("a contract can be too weak and still prove; deliberately break the implementation one bug at a time and verify the build and tests refuse every mutation"), we execute an automated **18-mutant bug-injection campaign** (`scripts/mutation_audit.py`) spanning the Lean 4 `OrganonKernel` TCB, Layer-2 `OrganonDaemon`, and core Rust verification crates.
 
-## Round 1 -> Round 2 Results
+## Real Contract & Test Gaps Discovered and Closed
 
-- **Round 1**: `11 / 14` mutants killed, **`3` survived** — exposing three genuine test gaps:
-  1. **`M06` (`organon-thermo`)**: Removing the open-system exchange reaction partition (`∅ -> X`, `X -> ∅`) survived because existing unit tests only covered closed networks. **Fix:** added `open_system_exchange_reactions_do_not_trigger_false_perpetual_motion` asserting `internal_irrev_count == 0` and `exchange_irrev_skipped == 2`.
-  2. **`M07` (`organon-certgen`)**: Dropping right-subtree recursion in `emit_balanced_nat_bst` survived because no test inspected every emitted key/value pair in the generated Lean BST. **Fix:** added `balanced_nat_bst_preserves_every_left_and_right_subtree_entry` across 15 nodes.
-  3. **`M12` (`organon-oed`)**: Dropping sensor half-width inflation (`±σ`) from the OED interval-clique sweep survived because existing test intervals were wide apart. **Fix:** added `oed_accounts_for_sensor_half_width_overlap_on_knife_edge_intervals` with raw gap `0.2` vs `2σ = 0.3`.
-- **Round 2 (after test strengthening)**: **`14 / 14` killed (`100.0%` kill rate, `0` survivors)**.
+Across two deliberate mutation campaigns, **6 real gaps** initially survived and were immediately closed with targeted contracts/tests before reaching a **`18 / 18` (`100.0%`) kill rate (`0` survivors)**:
 
-## Full Mutant Ledger
+1. **`M06` (`organon-thermo`)**: Removing the open-system exchange reaction partition (`∅ -> X`, `X -> ∅`) survived because existing tests only covered closed networks. **Fix:** added `open_system_exchange_reactions_do_not_trigger_false_perpetual_motion`.
+2. **`M07` (`organon-certgen`)**: Dropping right-subtree recursion in `emit_balanced_nat_bst` survived because no test verified every emitted key/value pair. **Fix:** added `balanced_nat_bst_preserves_every_left_and_right_subtree_entry` across 15 nodes.
+3. **`M11` (`organon-cegis`)**: Inverting cycle parity in `shortest_cycle_len_via` survived because the Repressilator test only asserted the inhibition repair (`cI -| LacI`) and not the activation-sign negative-feedback repair (`TetR (+)-> LacI`). **Fix:** added explicit coverage for both sign polarities.
+4. **`M12` (`organon-oed`)**: Dropping sensor half-width inflation (`±σ`) in the OED interval clique sweep survived because fixture intervals were far apart. **Fix:** added knife-edge boundary test (`gap = 0.2 < 2σ = 0.3`).
+5. **`M15` (`OrganonKernel.Data.NatBST`)**: Swapping the left and right branches in `NatBST.get?` survived `lake build OrganonKernel OrganonDemos` because no in-kernel `rfl` self-check tested multi-level BST lookup. **Fix:** added `NatBST.get?_contract_check` verifying left, root, right, and absent lookups at kernel build time.
+6. **`M16` (`organon-cert`)**: Disabling the `PICARD_JUNCTION_DISCONTINUITY` check in `CoupledPicardODE` survived because no unit test attempted a teleporting multi-step Picard trajectory. **Fix:** added valid-vs-broken 2-step Picard junction tests.
 
-| ID | Crate / Layer | Deliberately Injected Bug | Round 1 | Round 2 |
+## Complete 18-Mutant Ledger (`18 / 18` Killed = `100.0%`)
+
+| ID | Crate / Layer | Deliberately Injected Bug | First Run | Final |
 | --- | --- | --- | --- | --- |
 | `M01` | `organon-ir` | Corrupt `parse_decimal_exact` negative exponent scaling | KILLED | KILLED |
 | `M02` | `organon-numerics` | Round Picard interval inward instead of outward | KILLED | KILLED |
@@ -24,16 +27,14 @@ Following the *"Break-to-Prove"* contract verification discipline ("a contract c
 | `M08` | `organon-cert` | Omit `tcb_hash` from `.orgnc` BLAKE3 seal | KILLED | KILLED |
 | `M09` | `organon-cert` | Accept vacuous all-zero conservation vector in micro-checker | KILLED | KILLED |
 | `M10` | `organon-falsify` | Return full assumption set instead of minimal QuickXplain MUS | KILLED | KILLED |
-| `M11` | `organon-cegis` | Accept candidate Bio CEGIS edge without checking Thomas break | KILLED | KILLED |
+| `M11` | `organon-cegis` | Invert cycle parity requirement in `shortest_cycle_len_via` | **SURVIVED** | **KILLED** |
 | `M12` | `organon-oed` | Ignore sensor half-width `±σ` in OED interval clique sweep | **SURVIVED** | **KILLED** |
 | `M13` | `organon-eval` | Disable raw-string quote-smuggling guard (`r#"""#`) in `lexer_gate` | KILLED | KILLED |
-| `M14` | `OrganonKernel` (Lean 4) | Weaken `isConservationCert` dot-product check to tautology | KILLED | KILLED |
-
-## Additional Contract Hardening Completed Alongside Mutation Audit
-
-- **Lean 4 TCB (`OrganonKernel.LinearCert`)**: Strengthened `isBuckinghamPiCert` to verify axis indices `< 7` and at least one nonzero exponent (`buckingham_pi_nontrivial`), and added `nontrivial_conservation_for_all_kinetics` ruling out the vacuous zero vector `c = 0`.
-- **Independent `.orgnc` Micro-Checker (`organon-cert`)**: Rejects vacuous all-zero `SparseConservation` and zero-exponent `BuckinghamPi` bundles.
-- **Layer-1 RLVR Gate (`lexer_gate.rs`)**: Closed two newly identified Lean 4 lexer-desync vectors — raw strings (`r#"""#`) and interpolated strings (`s!"{by sorry}"`, `m!"{by native_decide}"`) — expanding `tests/redteam.rs` to **36/36 exploits blocked (`0` false positives)**.
+| `M14` | `OrganonKernel` (Lean 4) | Weaken `isConservationCert` `colDotTree` check to tautology | KILLED | KILLED |
+| `M15` | `OrganonKernel.Data.NatBST` | Swap left/right subtree branch in `NatBST.get?` | **SURVIVED** | **KILLED** |
+| `M16` | `organon-cert` | Disable Picard ODE multi-step junction continuity check | **SURVIVED** | **KILLED** |
+| `M17` | `organon-cegis` | Drop source-to-sink cascade closure bonus in Bio CEGIS MDL | KILLED | KILLED |
+| `M18` | `OrganonDaemon` (Layer 2) | Disable parsed-AST `set_option` heartbeat bypass guard | KILLED | KILLED |
 
 Reproduce locally anytime:
 ```bash

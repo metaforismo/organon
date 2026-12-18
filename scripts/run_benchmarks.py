@@ -131,6 +131,53 @@ async def bench_daemon_latency(mcp_bin: str, env: dict[str, str], n_proofs: int 
         }
 
 
+async def bench_multiworker_rlvr(mcp_bin: str, env: dict[str, str], n_proofs: int = 80) -> dict:
+    scaling = {}
+    for workers in (1, 2, 4):
+        async with OrganonWorkerPool(binary=mcp_bin, workers=workers, env=env) as pool:
+            # Warm every worker so cold start is excluded from steady-state throughput
+            warm_tasks = [
+                {
+                    "task_id": f"warm_{w}",
+                    "locked_spec_module": "OrganonDemos.LockedSpecs",
+                    "locked_target_prop": "OrganonDemos.LockedSpecs.Target_MM_EnzymeConservation",
+                    "candidate_lean": (
+                        f"open OrganonKernel.LinearCert OrganonDemos.LockedSpecs in\n"
+                        f"-- warmup worker {w}\n"
+                        f"theorem solution : Target_MM_EnzymeConservation :=\n"
+                        f"  conservation_for_all_kinetics 4 mmRxns enzymeTree (by decide)\n"
+                    ),
+                }
+                for w in range(workers)
+            ]
+            await pool.verify_batch(warm_tasks)
+
+            tasks = [
+                {
+                    "task_id": f"mw_{workers}_{i}",
+                    "locked_spec_module": "OrganonDemos.LockedSpecs",
+                    "locked_target_prop": "OrganonDemos.LockedSpecs.Target_MM_EnzymeConservation",
+                    "candidate_lean": (
+                        f"open OrganonKernel.LinearCert OrganonDemos.LockedSpecs in\n"
+                        f"-- multiworker rollout w={workers} i={i}\n"
+                        f"theorem solution : Target_MM_EnzymeConservation :=\n"
+                        f"  conservation_for_all_kinetics 4 mmRxns enzymeTree (by decide)\n"
+                    ),
+                }
+                for i in range(n_proofs)
+            ]
+            t0 = time.perf_counter()
+            res = await pool.verify_batch(tasks)
+            dt = time.perf_counter() - t0
+            assert all(r.status == "VERIFIED" and r.reward == 1.0 and not r.cached for r in res)
+            scaling[f"{workers}_workers"] = {
+                "proofs": n_proofs,
+                "wall_s": round(dt, 3),
+                "proofs_per_sec": round(n_proofs / dt, 1),
+            }
+    return scaling
+
+
 def main() -> None:
     organon_bin = str(REPO_ROOT / "target" / "release" / "organon")
     mcp_bin = str(REPO_ROOT / "target" / "release" / "organon-mcp")
@@ -144,12 +191,17 @@ def main() -> None:
 
     report: dict = {}
 
-    print("=== [1/3] Benchmarking Warm OrganonDaemon + BLAKE3 Proof Cache (40 uncached + 40 cached) ===")
+    print("=== [1/4] Benchmarking Warm OrganonDaemon + BLAKE3 Proof Cache (40 uncached + 40 cached) ===")
     daemon_stats = asyncio.run(bench_daemon_latency(mcp_bin, env, n_proofs=40))
     report["daemon_rlvr_latency"] = daemon_stats
     print(json.dumps(daemon_stats, indent=2))
 
-    print("\n=== [2/3] Benchmarking 500-Species / 450-Reaction Synthetic Network (Rust RREF + .orgnc + Lean 4) ===")
+    print("\n=== [2/4] Benchmarking Multi-Worker Sustained RLVR Throughput (1 vs 2 vs 4 workers, 80 distinct proofs) ===")
+    mw_stats = asyncio.run(bench_multiworker_rlvr(mcp_bin, env, n_proofs=80))
+    report["daemon_multiworker_throughput"] = mw_stats
+    print(json.dumps(mw_stats, indent=2))
+
+    print("\n=== [3/4] Benchmarking 500-Species / 450-Reaction Synthetic Network (Rust RREF + .orgnc + Lean 4) ===")
     with tempfile.TemporaryDirectory() as tmp:
         sbml_path = pathlib.Path(tmp) / "scale_500.xml"
         cert_path = pathlib.Path(tmp) / "scale_500.orgnc"

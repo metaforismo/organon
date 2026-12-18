@@ -116,8 +116,37 @@ def test_async_worker_pool_live_rlvr_and_redteam() -> None:
         async with OrganonWorkerPool(binary=MCP_BIN, workers=2, env=_mcp_env()) as pool:
             tools = await pool.list_tools()
             tool_names = {t["name"] for t in tools}
-            assert len(tool_names) == 8
+            assert len(tool_names) == 9
             assert "organon_verify_lean" in tool_names
+            assert "organon_certify_ode" in tool_names
+
+            # Verify MCP resources & prompts
+            resources = await pool.list_resources()
+            assert len(resources) >= 5
+            prompts = await pool.list_prompts()
+            assert len(prompts) >= 2
+
+            # Certify nonlinear Lotka-Volterra coupled ODE via organon_certify_ode:
+            #   dx/dt = x - x*y,  dy/dt = x*y - y
+            with tempfile.TemporaryDirectory() as tmp:
+                ode_cert = os.path.join(tmp, "lv.orgnc")
+                ode_lean = os.path.join(tmp, "lv.lean")
+                ode_res = await pool.certify_ode(
+                    model_id="lotka_volterra_mcp",
+                    rhs=[
+                        [[[[0, 1]], "1"], [[[0, 1], [1, 1]], "-1"]],
+                        [[[[0, 1], [1, 1]], "1"], [[[1, 1]], "-1"]],
+                    ],
+                    y0=[["6/5", "6/5"], ["4/5", "4/5"]],
+                    step_h="1/20",
+                    steps=6,
+                    grid_den=10_000,
+                    emit_cert_path=ode_cert,
+                    emit_lean_path=ode_lean,
+                )
+                assert ode_res["microchecker_verified"] is True
+                assert ode_res["steps_certified"] == 6
+                assert os.path.exists(ode_cert) and os.path.exists(ode_lean)
 
             valid_proof = (
                 "open OrganonKernel.LinearCert OrganonDemos.LockedSpecs in\n"

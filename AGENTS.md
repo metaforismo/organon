@@ -24,13 +24,16 @@
 - Kernel + Audit + Daemon build (< 5s clean): `cd lean && lake build OrganonKernel OrganonDemos organon-audit-bin organon-daemon`
 - Strict Rust clippy (0 warnings): `cargo clippy --workspace --all-targets -- -D warnings`
 - Full Rust unit + integration tests: `cargo test --workspace`
-- Red-Team RLVR exploit suite (36/36 blocked): `cargo test -p organon-eval --test redteam -- --nocapture`
-- Deliberate bug-injection mutation audit (14/14 killed): `python3 scripts/mutation_audit.py`
+- Red-Team RLVR Layer-1 suite (36/36 blocked): `cargo test -p organon-eval --test redteam -- --nocapture`
+- Layer-2 OrganonDaemon Defense-in-Depth (7/7 raw exploits blocked): `cargo test -p organon-eval --test daemon_defense_in_depth -- --nocapture`
+- Deliberate bug-injection mutation audit (18/18 killed): `python3 scripts/mutation_audit.py`
 - WASM release build check: `cargo build --release -p organon-wasm --target wasm32-unknown-unknown`
 - Standalone parallel SBML audit (no Lean required): `cargo run --release -p organon-cli -- audit-dir demos/biomodels/models --out-json /tmp/audit.json`
+- Certified nonlinear coupled Picard ODE (CLI + Lean 4): `cargo run --release -p organon-cli -- picard spec.json --emit-cert out.orgnc --emit-lean out.lean --run-lean-check`
+- Autonomous CEGIS + OED discovery benchmark: `cargo run --release -p organon-cli -- cegis-bench /path/to/biomodels --limit 20`
 - SBML audit + Lean 4 kernel cross-check (auto-chunks >40 rxns): `cargo run --release -p organon-cli -- audit path/to/model.xml --emit-lean out.lean --run-lean-check`
 - Unified `.orgn` compile + verify: `cargo run --release -p organon-cli -- compile demos/physics/biophysics_diffusion.orgn --run-lean-check`
-- Agent-Native 8-tool MCP stdio server: `cargo run --release -p organon-mcp`
+- Agent-Native MCP v2 stdio server (9 tools + 5 resources + 2 prompts): `cargo run --release -p organon-mcp`
 - Python SDK E2E suite: `PYTHONPATH=python/organon_gym python3 python/organon_gym/tests/test_organon_gym.py`
 - Hardware performance & scaling benchmarks: `python3 scripts/run_benchmarks.py`
 

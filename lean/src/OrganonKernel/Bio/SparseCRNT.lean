@@ -31,4 +31,12 @@ theorem sparse_conservation_for_all_kinetics
     sumFin n (fun i => cTree.getD i.val 0 * sparseMatVec (applyWeights rxns v 0) i.val) = 0 :=
   conservation_for_all_kinetics n rxns cTree hCert v
 
+theorem sparse_conservation_of_bounded_and_zeroDot
+    (n : Nat) (rxns : List SparseRxn) (cTree : NatBST Int)
+    (hBounded : isSparseColsBounded n rxns = true)
+    (hZeroDot : isZeroDotCert rxns cTree = true)
+    (v : Nat → Int) :
+    sumFin n (fun i => cTree.getD i.val 0 * sparseMatVec (applyWeights rxns v 0) i.val) = 0 :=
+  conservation_of_bounded_and_zeroDot n rxns cTree hBounded hZeroDot v
+
 end OrganonKernel.Bio
