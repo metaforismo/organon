@@ -8,7 +8,7 @@ use num_integer::Integer;
 use num_rational::BigRational;
 use num_traits::{One, Zero};
 pub use organon_ir::{parse_decimal_exact, DecimalParseError};
-use organon_numerics::{CertifiedPicardStep, PolyQ};
+use organon_numerics::{CertifiedPicardStep, ExprQ, PolyQ};
 use sparse_rref::sparse_exact_right_nullspace;
 
 /// Scale a sparse rational stoichiometric network to exact integers via column-wise / global LCM.
@@ -420,6 +420,339 @@ pub fn emit_picard_trajectory_module(
         "theorem trajectory_certified : isCoupledTrajectoryCert odeRhs trajectorySteps = true := by\n  decide\n\n",
     );
     out.push_str(&format!("end Picard_{}\n", safe));
+    out
+}
+
+/// Emit a compositional zero-sorry Lean 4 module for **Order-2 Taylor-Picard** trajectories
+/// (`OrganonKernel.Dynamics.IntervalArith.isCoupledTrajectory2Cert`).
+/// Proves each step and junction individually and composes them via `isCoupledTrajectory2Cert_cons_of_parts`
+/// so even 100+ nonlinear steps verify cleanly under default 200,000 heartbeats.
+pub fn emit_picard2_trajectory_module(
+    model_id: &str,
+    rhs: &[PolyQ],
+    steps: &[CertifiedPicardStep],
+) -> String {
+    let safe = sanitize_lean_ident(model_id);
+    let mut out = String::new();
+    out.push_str("import OrganonKernel.Dynamics.PicardNonlinear\n\n");
+    out.push_str(
+        "open OrganonKernel OrganonKernel.Dynamics OrganonKernel.Dynamics.IntervalArith\n\n",
+    );
+    out.push_str(&format!("namespace Picard2_{}\n\n", safe));
+    out.push_str(
+        "private def mkQ (n : Int) (d : Nat) (h : 0 < d := by decide) : ExactRat := ⟨n, d, h⟩\n",
+    );
+    out.push_str("private def mkI (n1 : Int) (d1 : Nat) (n2 : Int) (d2 : Nat)\n    (h1 : 0 < d1 := by decide) (h2 : 0 < d2 := by decide)\n    (hv : mkQ n1 d1 h1 ≤ mkQ n2 d2 h2 := by decide) : IntervalQ :=\n  ⟨mkQ n1 d1 h1, mkQ n2 d2 h2, hv⟩\n\n");
+
+    let fmt_rat = |q: &BigRational| format!("mkQ ({}) {}", q.numer(), q.denom());
+    let fmt_iv = |lo: &BigRational, hi: &BigRational| {
+        format!(
+            "mkI ({}) {} ({}) {}",
+            lo.numer(),
+            lo.denom(),
+            hi.numer(),
+            hi.denom()
+        )
+    };
+
+    out.push_str("def odeRhs : List PolyQ := [\n");
+    for (idx, poly) in rhs.iter().enumerate() {
+        let terms: Vec<String> = poly
+            .iter()
+            .map(|(mono, c)| {
+                let ms: Vec<String> = mono
+                    .iter()
+                    .map(|(v, e)| format!("({}, {})", v, e))
+                    .collect();
+                format!("([{}], {})", ms.join(", "), fmt_rat(c))
+            })
+            .collect();
+        let comma = if idx + 1 < rhs.len() { "," } else { "" };
+        out.push_str(&format!("  [{}]{}\n", terms.join(", "), comma));
+    }
+    out.push_str("]\n\n");
+
+    for (idx, st) in steps.iter().enumerate() {
+        let ys: Vec<String> = st.y_start.iter().map(|iv| fmt_iv(&iv.lo, &iv.hi)).collect();
+        let ap: Vec<String> = st
+            .apriori_box
+            .iter()
+            .map(|iv| fmt_iv(&iv.lo, &iv.hi))
+            .collect();
+        let ye: Vec<String> = st.y_end.iter().map(|iv| fmt_iv(&iv.lo, &iv.hi)).collect();
+        out.push_str(&format!(
+            "def st_{} : CoupledPicardStep :=\n  {{ yStart := [{}], aprioriBox := [{}], yEnd := [{}], h := {}, hh := by decide }}\n\n",
+            idx,
+            ys.join(", "),
+            ap.join(", "),
+            ye.join(", "),
+            fmt_rat(&st.h),
+        ));
+        out.push_str(&format!(
+            "theorem step_{}_cert : isCoupledStep2Cert odeRhs st_{} = true := by decide\n\n",
+            idx, idx
+        ));
+    }
+
+    for idx in 0..steps.len().saturating_sub(1) {
+        out.push_str(&format!(
+            "theorem junc_{}_cert : ((st_{}.yEnd.length == st_{}.yStart.length) && ((List.range st_{}.yEnd.length).all fun i => decide (IntervalQ.subset (boxAt st_{}.yEnd i) (boxAt st_{}.yStart i)))) = true := by decide\n\n",
+            idx, idx, idx + 1, idx, idx, idx + 1
+        ));
+    }
+
+    let step_names: Vec<String> = (0..steps.len()).map(|i| format!("st_{}", i)).collect();
+    out.push_str(&format!(
+        "def trajectorySteps : List CoupledPicardStep := [{}]\n\n",
+        step_names.join(", ")
+    ));
+
+    if steps.is_empty() {
+        out.push_str(
+            "theorem trajectory_certified : isCoupledTrajectory2Cert odeRhs trajectorySteps = true := rfl\n\n",
+        );
+    } else if steps.len() == 1 {
+        out.push_str(
+            "theorem trajectory_certified : isCoupledTrajectory2Cert odeRhs trajectorySteps = true :=\n  step_0_cert\n\n",
+        );
+    } else {
+        let k = steps.len();
+        out.push_str(&format!(
+            "theorem tail_{} : isCoupledTrajectory2Cert odeRhs [st_{}] = true := step_{}_cert\n",
+            k - 1,
+            k - 1,
+            k - 1
+        ));
+        for idx in (0..k - 1).rev() {
+            let tail_list: Vec<String> = (idx..k).map(|j| format!("st_{}", j)).collect();
+            out.push_str(&format!(
+                "theorem tail_{} : isCoupledTrajectory2Cert odeRhs [{}] = true :=\n  isCoupledTrajectory2Cert_cons_of_parts odeRhs st_{} st_{} [{}] step_{}_cert junc_{}_cert tail_{}\n",
+                idx,
+                tail_list.join(", "),
+                idx,
+                idx + 1,
+                ((idx + 2)..k).map(|j| format!("st_{}", j)).collect::<Vec<_>>().join(", "),
+                idx,
+                idx,
+                idx + 1
+            ));
+        }
+        out.push_str(
+            "\ntheorem trajectory_certified : isCoupledTrajectory2Cert odeRhs trajectorySteps = true :=\n  tail_0\n\n",
+        );
+    }
+
+    out.push_str(&format!("end Picard2_{}\n", safe));
+    out
+}
+
+fn fmt_lean_expr_q(expr: &ExprQ) -> String {
+    match expr {
+        ExprQ::Const { value } => {
+            format!("ExprQ.const (mkQ ({}) {})", value.numer(), value.denom())
+        }
+        ExprQ::Var { idx } => format!("ExprQ.var {}", idx),
+        ExprQ::Add { a, b } => format!(
+            "ExprQ.add ({}) ({})",
+            fmt_lean_expr_q(a),
+            fmt_lean_expr_q(b)
+        ),
+        ExprQ::Sub { a, b } => format!(
+            "ExprQ.sub ({}) ({})",
+            fmt_lean_expr_q(a),
+            fmt_lean_expr_q(b)
+        ),
+        ExprQ::Mul { a, b } => format!(
+            "ExprQ.mul ({}) ({})",
+            fmt_lean_expr_q(a),
+            fmt_lean_expr_q(b)
+        ),
+        ExprQ::Pow { a, exp } => format!("ExprQ.pow ({}) {}", fmt_lean_expr_q(a), exp),
+        ExprQ::Div { a, b } => format!(
+            "ExprQ.div ({}) ({})",
+            fmt_lean_expr_q(a),
+            fmt_lean_expr_q(b)
+        ),
+        ExprQ::Sin { a } => format!("ExprQ.sin ({})", fmt_lean_expr_q(a)),
+        ExprQ::Cos { a } => format!("ExprQ.cos ({})", fmt_lean_expr_q(a)),
+        ExprQ::Exp { a } => format!("ExprQ.exp ({})", fmt_lean_expr_q(a)),
+    }
+}
+
+/// Emit a compositional zero-sorry Lean 4 module for general nonlinear (`div`/`sin`/`cos`/`exp`)
+/// Picard trajectories (`OrganonKernel.Dynamics.IntervalArith.isCoupledExprTrajectoryCert`).
+pub fn emit_expr_picard_trajectory_module(
+    model_id: &str,
+    rhs: &[ExprQ],
+    steps: &[CertifiedPicardStep],
+) -> String {
+    let safe = sanitize_lean_ident(model_id);
+    let mut out = String::new();
+    out.push_str("import OrganonKernel.Dynamics.PicardNonlinear\n\n");
+    out.push_str(
+        "open OrganonKernel OrganonKernel.Dynamics OrganonKernel.Dynamics.IntervalArith\n\n",
+    );
+    out.push_str(&format!("namespace ExprPicard_{}\n\n", safe));
+    out.push_str(
+        "private def mkQ (n : Int) (d : Nat) (h : 0 < d := by decide) : ExactRat := ⟨n, d, h⟩\n",
+    );
+    out.push_str("private def mkI (n1 : Int) (d1 : Nat) (n2 : Int) (d2 : Nat)\n    (h1 : 0 < d1 := by decide) (h2 : 0 < d2 := by decide)\n    (hv : mkQ n1 d1 h1 ≤ mkQ n2 d2 h2 := by decide) : IntervalQ :=\n  ⟨mkQ n1 d1 h1, mkQ n2 d2 h2, hv⟩\n\n");
+
+    let fmt_rat = |q: &BigRational| format!("mkQ ({}) {}", q.numer(), q.denom());
+    let fmt_iv = |lo: &BigRational, hi: &BigRational| {
+        format!(
+            "mkI ({}) {} ({}) {}",
+            lo.numer(),
+            lo.denom(),
+            hi.numer(),
+            hi.denom()
+        )
+    };
+
+    out.push_str("def odeRhs : List ExprQ := [\n");
+    for (idx, expr) in rhs.iter().enumerate() {
+        let comma = if idx + 1 < rhs.len() { "," } else { "" };
+        out.push_str(&format!("  {}{}\n", fmt_lean_expr_q(expr), comma));
+    }
+    out.push_str("]\n\n");
+
+    for (idx, st) in steps.iter().enumerate() {
+        let ys: Vec<String> = st.y_start.iter().map(|iv| fmt_iv(&iv.lo, &iv.hi)).collect();
+        let ap: Vec<String> = st
+            .apriori_box
+            .iter()
+            .map(|iv| fmt_iv(&iv.lo, &iv.hi))
+            .collect();
+        let ye: Vec<String> = st.y_end.iter().map(|iv| fmt_iv(&iv.lo, &iv.hi)).collect();
+        out.push_str(&format!(
+            "def st_{} : CoupledPicardStep :=\n  {{ yStart := [{}], aprioriBox := [{}], yEnd := [{}], h := {}, hh := by decide }}\n\n",
+            idx,
+            ys.join(", "),
+            ap.join(", "),
+            ye.join(", "),
+            fmt_rat(&st.h),
+        ));
+        out.push_str(&format!(
+            "theorem step_{}_cert : isCoupledExprStepCert odeRhs st_{} = true := by decide\n\n",
+            idx, idx
+        ));
+    }
+
+    for idx in 0..steps.len().saturating_sub(1) {
+        out.push_str(&format!(
+            "theorem junc_{}_cert : ((st_{}.yEnd.length == st_{}.yStart.length) && ((List.range st_{}.yEnd.length).all fun i => decide (IntervalQ.subset (boxAt st_{}.yEnd i) (boxAt st_{}.yStart i)))) = true := by decide\n\n",
+            idx, idx, idx + 1, idx, idx, idx + 1
+        ));
+    }
+
+    let step_names: Vec<String> = (0..steps.len()).map(|i| format!("st_{}", i)).collect();
+    out.push_str(&format!(
+        "def trajectorySteps : List CoupledPicardStep := [{}]\n\n",
+        step_names.join(", ")
+    ));
+
+    if steps.is_empty() {
+        out.push_str(
+            "theorem trajectory_certified : isCoupledExprTrajectoryCert odeRhs trajectorySteps = true := rfl\n\n",
+        );
+    } else if steps.len() == 1 {
+        out.push_str(
+            "theorem trajectory_certified : isCoupledExprTrajectoryCert odeRhs trajectorySteps = true :=\n  step_0_cert\n\n",
+        );
+    } else {
+        let k = steps.len();
+        out.push_str(&format!(
+            "theorem tail_{} : isCoupledExprTrajectoryCert odeRhs [st_{}] = true := step_{}_cert\n",
+            k - 1,
+            k - 1,
+            k - 1
+        ));
+        for idx in (0..k - 1).rev() {
+            let tail_list: Vec<String> = (idx..k).map(|j| format!("st_{}", j)).collect();
+            out.push_str(&format!(
+                "theorem tail_{} : isCoupledExprTrajectoryCert odeRhs [{}] = true :=\n  isCoupledExprTrajectoryCert_cons_of_parts odeRhs st_{} st_{} [{}] step_{}_cert junc_{}_cert tail_{}\n",
+                idx,
+                tail_list.join(", "),
+                idx,
+                idx + 1,
+                ((idx + 2)..k).map(|j| format!("st_{}", j)).collect::<Vec<_>>().join(", "),
+                idx,
+                idx,
+                idx + 1
+            ));
+        }
+        out.push_str(
+            "\ntheorem trajectory_certified : isCoupledExprTrajectoryCert odeRhs trajectorySteps = true :=\n  tail_0\n\n",
+        );
+    }
+
+    out.push_str(&format!("end ExprPicard_{}\n", safe));
+    out
+}
+
+/// Emit a zero-sorry Lean 4 module for `OrganonKernel.Poly.PositivstellensatzCert` (SOS / Lyapunov / CBF).
+#[allow(clippy::type_complexity)]
+pub fn emit_sos_module(
+    model_id: &str,
+    target: &[(Vec<(usize, u32)>, BigInt)],
+    s0: &[(BigInt, Vec<(Vec<(usize, u32)>, BigInt)>)],
+    ineq_terms: &[(
+        Vec<(BigInt, Vec<(Vec<(usize, u32)>, BigInt)>)>,
+        Vec<(Vec<(usize, u32)>, BigInt)>,
+    )],
+    eq_terms: &[(
+        Vec<(Vec<(usize, u32)>, BigInt)>,
+        Vec<(Vec<(usize, u32)>, BigInt)>,
+    )],
+) -> String {
+    let safe = sanitize_lean_ident(model_id);
+    let fmt_mono = |m: &[(usize, u32)]| -> String {
+        let parts: Vec<String> = m.iter().map(|(v, e)| format!("({}, {})", v, e)).collect();
+        format!("[{}]", parts.join(", "))
+    };
+    let fmt_poly = |p: &[(Vec<(usize, u32)>, BigInt)]| -> String {
+        let parts: Vec<String> = p
+            .iter()
+            .map(|(m, c)| format!("({}, ({}))", fmt_mono(m), c))
+            .collect();
+        format!("[{}]", parts.join(", "))
+    };
+    let fmt_sos = |s: &[(BigInt, Vec<(Vec<(usize, u32)>, BigInt)>)]| -> String {
+        let parts: Vec<String> = s
+            .iter()
+            .map(|(w, q)| format!("(({}), {})", w, fmt_poly(q)))
+            .collect();
+        format!("[{}]", parts.join(", "))
+    };
+
+    let mut out = String::new();
+    out.push_str("import OrganonKernel.Poly.SOS\n\n");
+    out.push_str("open OrganonKernel.Poly\n\n");
+    out.push_str(&format!("namespace SOS_{}\n\n", safe));
+    out.push_str(&format!(
+        "def targetPoly : Poly := {}\n\n",
+        fmt_poly(target)
+    ));
+    out.push_str("def sosCert : PositivstellensatzCert := {\n");
+    out.push_str(&format!("  s0 := {},\n", fmt_sos(s0)));
+    let ineq_str: Vec<String> = ineq_terms
+        .iter()
+        .map(|(si, gi)| format!("({}, {})", fmt_sos(si), fmt_poly(gi)))
+        .collect();
+    out.push_str(&format!("  ineqTerms := [{}],\n", ineq_str.join(", ")));
+    let eq_str: Vec<String> = eq_terms
+        .iter()
+        .map(|(lam, hj)| format!("({}, {})", fmt_poly(lam), fmt_poly(hj)))
+        .collect();
+    out.push_str(&format!("  eqTerms := [{}]\n", eq_str.join(", ")));
+    out.push_str("}\n\n");
+    out.push_str(
+        "theorem sos_cert_valid : isPositivstellensatzCert targetPoly sosCert = true := by\n  decide\n\n",
+    );
+    out.push_str(
+        "theorem target_nonneg (env : Nat → Int)\n    (hIneq : ∀ t ∈ sosCert.ineqTerms, 0 ≤ evalPoly env t.2)\n    (hEq : ∀ t ∈ sosCert.eqTerms, evalPoly env t.2 = 0) :\n    0 ≤ evalPoly env targetPoly :=\n  positivstellensatz_sound targetPoly sosCert sos_cert_valid env hIneq hEq\n\n",
+    );
+    out.push_str(&format!("end SOS_{}\n", safe));
     out
 }
 

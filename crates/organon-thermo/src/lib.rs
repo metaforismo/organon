@@ -12,7 +12,10 @@ use num_bigint::BigInt;
 use num_integer::Integer;
 use num_rational::BigRational;
 use num_traits::{One, Signed, Zero};
-use organon_ir::{ScientificModel, SpeciesRole};
+use organon_certgen::sparse_rref::{
+    audit_wegscheider_detailed_balance, sparse_exact_right_nullspace, WegscheiderViolation,
+};
+use organon_ir::{MathExpr, Reaction, ScientificModel, SpeciesRole};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -173,9 +176,9 @@ pub fn decide_second_law_exact(n_irrev: &[Vec<BigRational>]) -> FarkasThermoVerd
         tab[m][col_am_start + i] = one.clone();
     }
     for row in 0..m {
-        for c in 0..=rhs_col {
-            let sub = tab[row][c].clone();
-            tab[m][c] -= sub;
+        let src_row = tab[row].clone();
+        for (dst, src) in tab[m].iter_mut().zip(src_row.iter()).take(rhs_col + 1) {
+            *dst -= src;
         }
     }
 
@@ -211,12 +214,12 @@ pub fn decide_second_law_exact(n_irrev: &[Vec<BigRational>]) -> FarkasThermoVerd
         for cell in tab[leave_row].iter_mut().take(rhs_col + 1) {
             *cell = &*cell / &piv;
         }
-        for row in 0..=m {
-            if row != leave_row && !tab[row][enter_col].is_zero() {
-                let factor = tab[row][enter_col].clone();
-                for c in 0..=rhs_col {
-                    let sub = &factor * &tab[leave_row][c];
-                    tab[row][c] -= sub;
+        let piv_row = tab[leave_row].clone();
+        for (row_idx, row_slice) in tab.iter_mut().enumerate().take(m + 1) {
+            if row_idx != leave_row && !row_slice[enter_col].is_zero() {
+                let factor = row_slice[enter_col].clone();
+                for (cell, piv_cell) in row_slice.iter_mut().zip(piv_row.iter()).take(rhs_col + 1) {
+                    *cell -= &factor * piv_cell;
                 }
             }
         }
@@ -291,6 +294,241 @@ fn scale_q_to_primitive_int(v: &[BigRational]) -> Vec<BigInt> {
         }
     }
     ints
+}
+
+/// Structured Wegscheider detailed-balance summary for closed internal reversible cycles.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WegscheiderAuditSummary {
+    pub internal_reversible_reactions: usize,
+    pub keq_extracted_reactions: usize,
+    pub closed_reversible_cycles: usize,
+    pub violations: Vec<WegscheiderViolation>,
+}
+
+fn contains_any_species(expr: &MathExpr, dyn_set: &BTreeSet<&str>) -> bool {
+    match expr {
+        MathExpr::Var(s) => dyn_set.contains(s.as_str()),
+        MathExpr::Const(_) | MathExpr::Unknown(_) => false,
+        MathExpr::Neg(a) | MathExpr::Exp(a) | MathExpr::Ln(a) => contains_any_species(a, dyn_set),
+        MathExpr::Sub(a, b) | MathExpr::Div(a, b) | MathExpr::Pow(a, b) => {
+            contains_any_species(a, dyn_set) || contains_any_species(b, dyn_set)
+        }
+        MathExpr::Add(xs) | MathExpr::Mul(xs) => {
+            xs.iter().any(|x| contains_any_species(x, dyn_set))
+        }
+    }
+}
+
+/// Parse a pure mass-action monomial `k * ∏ S_i^{e_i}`, returning `(rate_const, species_exponents)`.
+/// Returns `None` if the expression is not a pure multiplicative mass-action term (zero false positives).
+fn parse_mass_action_monomial(
+    expr: &MathExpr,
+    dyn_set: &BTreeSet<&str>,
+    params: &BTreeMap<String, f64>,
+) -> Option<(f64, BTreeMap<String, u32>)> {
+    match expr {
+        MathExpr::Const(v) => {
+            if v.is_finite() && *v > 0.0 {
+                Some((*v, BTreeMap::new()))
+            } else {
+                None
+            }
+        }
+        MathExpr::Var(s) => {
+            if dyn_set.contains(s.as_str()) {
+                let mut m = BTreeMap::new();
+                m.insert(s.clone(), 1);
+                Some((1.0, m))
+            } else if let Some(&val) = params.get(s) {
+                if val.is_finite() && val > 0.0 {
+                    Some((val, BTreeMap::new()))
+                } else {
+                    None
+                }
+            } else {
+                None
+            }
+        }
+        MathExpr::Pow(base, exp) => {
+            let MathExpr::Const(ev) = **exp else {
+                return None;
+            };
+            let ei = ev.round() as u32;
+            if (ev - ei as f64).abs() > 1e-9 || ei == 0 {
+                return None;
+            }
+            let (k, mut m) = parse_mass_action_monomial(base, dyn_set, params)?;
+            for v in m.values_mut() {
+                *v = v.saturating_mul(ei);
+            }
+            Some((k.powi(ei as i32), m))
+        }
+        MathExpr::Mul(factors) => {
+            let mut k_acc = 1.0f64;
+            let mut m_acc: BTreeMap<String, u32> = BTreeMap::new();
+            for f in factors {
+                let (kf, mf) = parse_mass_action_monomial(f, dyn_set, params)?;
+                k_acc *= kf;
+                for (sp, e) in mf {
+                    *m_acc.entry(sp).or_insert(0) += e;
+                }
+            }
+            if k_acc.is_finite() && k_acc > 0.0 {
+                Some((k_acc, m_acc))
+            } else {
+                None
+            }
+        }
+        MathExpr::Div(num, den) => {
+            if contains_any_species(den, dyn_set) {
+                return None;
+            }
+            let (kn, mn) = parse_mass_action_monomial(num, dyn_set, params)?;
+            let (kd, md) = parse_mass_action_monomial(den, dyn_set, params)?;
+            if !md.is_empty() || kd <= 0.0 {
+                return None;
+            }
+            Some((kn / kd, mn))
+        }
+        _ => None,
+    }
+}
+
+/// Extract exact mass-action equilibrium constant `K_eq = k_f / k_r` from a closed internal
+/// reversible reaction's MathML kinetic law (zero-false-positive: returns `None` for non-mass-action).
+pub fn extract_mass_action_keq(
+    rxn: &Reaction,
+    dyn_set: &BTreeSet<&str>,
+    global_params: &BTreeMap<String, f64>,
+) -> Option<f64> {
+    let law = rxn.kinetic_law.as_ref()?;
+    let mut params = global_params.clone();
+    for (k, v) in &rxn.local_parameters {
+        params.insert(k.clone(), *v);
+    }
+
+    fn peel_diff<'a>(
+        e: &'a MathExpr,
+        dyn_set: &BTreeSet<&str>,
+    ) -> Option<(&'a MathExpr, &'a MathExpr)> {
+        match e {
+            MathExpr::Sub(a, b) => Some((a.as_ref(), b.as_ref())),
+            MathExpr::Add(xs) if xs.len() == 2 => match (&xs[0], &xs[1]) {
+                (a, MathExpr::Neg(b)) => Some((a, b.as_ref())),
+                (MathExpr::Neg(b), a) => Some((a, b.as_ref())),
+                _ => None,
+            },
+            MathExpr::Mul(factors) => {
+                let mut diff_found = None;
+                for f in factors {
+                    if let Some(pair) = peel_diff(f, dyn_set) {
+                        if diff_found.is_some() {
+                            return None;
+                        }
+                        diff_found = Some(pair);
+                    } else if contains_any_species(f, dyn_set) {
+                        return None;
+                    }
+                }
+                diff_found
+            }
+            _ => None,
+        }
+    }
+
+    let (fwd, rev) = peel_diff(law, dyn_set)?;
+    let (kf, fwd_sp) = parse_mass_action_monomial(fwd, dyn_set, &params)?;
+    let (kr, rev_sp) = parse_mass_action_monomial(rev, dyn_set, &params)?;
+
+    let mut exp_r: BTreeMap<String, u32> = BTreeMap::new();
+    for t in &rxn.reactants {
+        if !t.stoichiometry.is_integer() || !t.stoichiometry.is_positive() {
+            return None;
+        }
+        let s: u32 = t.stoichiometry.numer().try_into().ok()?;
+        *exp_r.entry(t.species_id.clone()).or_insert(0) += s;
+    }
+    let mut exp_p: BTreeMap<String, u32> = BTreeMap::new();
+    for t in &rxn.products {
+        if !t.stoichiometry.is_integer() || !t.stoichiometry.is_positive() {
+            return None;
+        }
+        let s: u32 = t.stoichiometry.numer().try_into().ok()?;
+        *exp_p.entry(t.species_id.clone()).or_insert(0) += s;
+    }
+
+    if fwd_sp == exp_r && rev_sp == exp_p && kf > 0.0 && kr > 0.0 {
+        Some(kf / kr)
+    } else {
+        None
+    }
+}
+
+/// Audit Wegscheider detailed-balance conditions `∏_j K_{eq,j}^{w_j} = 1` across ALL
+/// closed internal reversible mass-action cycles of a `ScientificModel`.
+pub fn audit_model_wegscheider(model: &ScientificModel) -> WegscheiderAuditSummary {
+    let (dyn_species, _, _) = model.dynamic_sparse_network();
+    let dyn_set: BTreeSet<&str> = dyn_species.iter().map(|s| s.as_str()).collect();
+    let idx_map: BTreeMap<&str, usize> = dyn_species
+        .iter()
+        .enumerate()
+        .map(|(i, s)| (s.as_str(), i))
+        .collect();
+
+    let mut rev_ids = Vec::new();
+    let mut keqs = Vec::new();
+    let mut rows_by_species: Vec<Vec<(usize, BigInt)>> = vec![Vec::new(); dyn_species.len()];
+
+    for rxn in &model.reactions {
+        if !rxn.reversible || !rxn.is_closed_internal(&dyn_set) {
+            continue;
+        }
+        let mut net: BTreeMap<usize, BigRational> = BTreeMap::new();
+        for r in &rxn.reactants {
+            if let Some(&i) = idx_map.get(r.species_id.as_str()) {
+                *net.entry(i).or_insert_with(BigRational::zero) -= &r.stoichiometry;
+            }
+        }
+        for p in &rxn.products {
+            if let Some(&i) = idx_map.get(p.species_id.as_str()) {
+                *net.entry(i).or_insert_with(BigRational::zero) += &p.stoichiometry;
+            }
+        }
+        let mut lcm_d = BigInt::one();
+        for q in net.values() {
+            lcm_d = lcm_d.lcm(q.denom());
+        }
+        let col_idx = rev_ids.len();
+        for (s_idx, q) in net {
+            if !q.is_zero() {
+                let v = q.numer() * (&lcm_d / q.denom());
+                rows_by_species[s_idx].push((col_idx, v));
+            }
+        }
+        let keq = extract_mass_action_keq(rxn, &dyn_set, &model.global_parameters);
+        rev_ids.push(rxn.id.clone());
+        keqs.push(keq);
+    }
+
+    let n_rev = rev_ids.len();
+    let keq_extracted = keqs.iter().filter(|k| k.is_some()).count();
+    let closed_cycles = if n_rev > 0 {
+        sparse_exact_right_nullspace(n_rev, &rows_by_species).len()
+    } else {
+        0
+    };
+    let violations = if n_rev > 0 {
+        audit_wegscheider_detailed_balance(&rev_ids, &rows_by_species, &keqs, 1e-4)
+    } else {
+        Vec::new()
+    };
+
+    WegscheiderAuditSummary {
+        internal_reversible_reactions: n_rev,
+        keq_extracted_reactions: keq_extracted,
+        closed_reversible_cycles: closed_cycles,
+        violations,
+    }
 }
 
 #[cfg(test)]
@@ -407,5 +645,89 @@ mod tests {
             }
             other => panic!("Open system falsely flagged as futile cycle: {:?}", other),
         }
+    }
+
+    #[test]
+    fn wegscheider_model_audit_detects_inconsistent_mass_action_cycle_and_clears_balanced() {
+        use organon_ir::{Compartment, Species, StoichTerm};
+        let mk_rxn = |id: &str, r: &str, p: &str, kf: f64, kr: f64| Reaction {
+            id: id.into(),
+            reversible: true,
+            reactants: vec![StoichTerm {
+                species_id: r.into(),
+                stoichiometry: BigRational::from_integer(1.into()),
+            }],
+            products: vec![StoichTerm {
+                species_id: p.into(),
+                stoichiometry: BigRational::from_integer(1.into()),
+            }],
+            kinetic_law: Some(MathExpr::Sub(
+                Box::new(MathExpr::Mul(vec![
+                    MathExpr::Const(kf),
+                    MathExpr::Var(r.into()),
+                ])),
+                Box::new(MathExpr::Mul(vec![
+                    MathExpr::Const(kr),
+                    MathExpr::Var(p.into()),
+                ])),
+            )),
+            local_parameters: BTreeMap::new(),
+            local_parameter_units: BTreeMap::new(),
+        };
+        let mk_model = |k3_f: f64, k3_r: f64| {
+            let mut compartments = BTreeMap::new();
+            compartments.insert(
+                "cell".into(),
+                Compartment {
+                    id: "cell".into(),
+                    size: BigRational::from_integer(1.into()),
+                    constant: true,
+                    units: None,
+                },
+            );
+            ScientificModel {
+                id: "triangle".into(),
+                name: None,
+                compartments,
+                global_parameters: BTreeMap::new(),
+                global_parameter_units: BTreeMap::new(),
+                unit_definitions: BTreeMap::new(),
+                species: ["A", "B", "C"]
+                    .iter()
+                    .map(|s| Species {
+                        id: (*s).into(),
+                        name: None,
+                        compartment: "cell".into(),
+                        role: SpeciesRole::Dynamic,
+                        has_only_substance_units: false,
+                        initial_value: None,
+                        substance_units: None,
+                    })
+                    .collect(),
+                reactions: vec![
+                    mk_rxn("R1", "A", "B", 4.0, 2.0), // K1 = 2
+                    mk_rxn("R2", "B", "C", 6.0, 2.0), // K2 = 3
+                    mk_rxn("R3", "C", "A", k3_f, k3_r),
+                ],
+                rules: vec![],
+                has_rules: false,
+                has_events: false,
+                has_delays: false,
+                has_stoichiometry_math: false,
+                non_integer_stoich_warnings: vec![],
+                function_definitions_inlined: 0,
+            }
+        };
+
+        // Broken cycle: K1*K2*K3 = 2 * 3 * 5 = 30 != 1
+        let broken = audit_model_wegscheider(&mk_model(5.0, 1.0));
+        assert_eq!(broken.closed_reversible_cycles, 1);
+        assert_eq!(broken.keq_extracted_reactions, 3);
+        assert_eq!(broken.violations.len(), 1);
+
+        // Balanced cycle: K1*K2*K3 = 2 * 3 * (1/6) = 1
+        let balanced = audit_model_wegscheider(&mk_model(1.0, 6.0));
+        assert_eq!(balanced.closed_reversible_cycles, 1);
+        assert!(balanced.violations.is_empty());
     }
 }

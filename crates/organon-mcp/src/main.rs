@@ -9,10 +9,11 @@ use organon_cegis::{
     synthesize_minimal_mechanism_repairs, ObservedPhenomenon,
 };
 use organon_cert::{
-    verify_bundle_independent, CertIntervalQ, CertPicardStep, CertPolyQ, CertificatePayload,
-    OrganonBundle,
+    parse_expr_q, verify_bundle_independent, CertExprQ, CertIntervalQ, CertPicardStep, CertPolyQ,
+    CertificatePayload, OrganonBundle,
 };
 use organon_certgen::{
+    emit_expr_picard_trajectory_module, emit_picard2_trajectory_module,
     emit_picard_trajectory_module, emit_sparse_crnt_module, emit_thermo_potential_module,
     emit_thomas_module, scale_sparse_rxns_to_int, sparse_left_nullspace_int,
 };
@@ -20,9 +21,16 @@ use organon_dsl::{compile_orgn, parse_orgn};
 use organon_eval::{generate_semantic_mutants, AgentVerifyRequest, OrganonAgentRuntime};
 use organon_falsify::compute_scalable_blame;
 use organon_ir::{parse_decimal_exact, UnitDim};
-use organon_numerics::{integrate_coupled_picard, Interval, PolyQ, RationalInterval};
+use organon_numerics::{
+    integrate_coupled_expr_picard, integrate_coupled_picard, integrate_coupled_picard_order2,
+    Interval, PolyQ, RationalInterval,
+};
 use organon_oed::{design_optimal_falsification_experiment, ExperimentCandidate};
 use organon_sbml::parse_sbml;
+use organon_sos::{
+    add_scaled_poly_rat, cbf_safety_poly_rat, neg_lyapunov_derivative_rat, poly_rat_to_int,
+    synthesize_global_sos, synthesize_s_procedure_sos, PolyInt, PolyRat,
+};
 use organon_sym::{
     audit_boundary_positivity, compute_thomas_witness,
     jacobian_dim::{audit_model_dimensions, extract_conservative_interaction_graph},
@@ -187,14 +195,19 @@ fn tool_manifest() -> Value {
             },
             {
                 "name": "organon_certify_ode",
-                "description": "Certify a coupled nonlinear polynomial ODE system via exact outward-rounded Picard-Lindelöf interval integration (`integrate_coupled_picard`), cross-verify every step and junction via .orgnc (< 1 ms), and optionally emit a zero-sorry Lean 4 module.",
+                "description": "Certify a coupled nonlinear ODE system via exact outward-rounded Picard-Lindelöf (order=1, order=2 Taylor-Picard with 10x-100x wrapping reduction, or general expr_rhs supporting rational P/Q and sin/cos/exp), cross-verify via .orgnc (< 1 ms), and optionally emit a zero-sorry Lean 4 module.",
                 "inputSchema": {
                     "type": "object",
                     "properties": {
                         "model_id": { "type": "string", "default": "picard_ode" },
+                        "order": { "type": "integer", "enum": [1, 2], "default": 1 },
                         "rhs": {
                             "type": "array",
-                            "description": "List of polynomial equations; each polynomial is a list of [monomial, exact_coeff_str] where monomial is [[var_idx, exp], ...]."
+                            "description": "List of polynomial equations; each polynomial is [[monomial, exact_coeff_str], ...]."
+                        },
+                        "expr_rhs": {
+                            "type": "array",
+                            "description": "Optional general nonlinear expression ASTs supporting Div, Sin, Cos, Exp (overrides rhs)."
                         },
                         "y0": {
                             "type": "array",
@@ -206,7 +219,28 @@ fn tool_manifest() -> Value {
                         "emit_cert_path": { "type": "string" },
                         "emit_lean_path": { "type": "string" }
                     },
-                    "required": ["rhs", "y0", "step_h"]
+                    "required": ["y0", "step_h"]
+                }
+            },
+            {
+                "name": "organon_certify_sos",
+                "description": "Automatically synthesize an exact Sum-of-Squares (SOS) / Positivstellensatz certificate (direct potential boundedness, Lyapunov stability -V̇ >= 0, or Control Barrier Function ḣ + αh >= 0) via Dykstra PSD projection + exact rational pivoted LDL^T, cross-verified via .orgnc (< 1 ms) and emittable to zero-sorry Lean 4 OrganonKernel.Poly.SOS.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "model_id": { "type": "string", "default": "sos_cert" },
+                        "mode": { "type": "string", "enum": ["direct", "lyapunov", "cbf"], "default": "direct" },
+                        "target": { "type": "array", "description": "Target polynomial [[mono, coeff_str], ...] for mode='direct'." },
+                        "rhs": { "type": "array", "description": "ODE RHS polynomials for mode='lyapunov' or 'cbf'." },
+                        "v_poly": { "type": "array", "description": "Lyapunov polynomial V(x) for mode='lyapunov'." },
+                        "offset_c": { "type": "string", "description": "Optional dissipativity offset C for C - V̇ >= 0." },
+                        "h_poly": { "type": "array", "description": "Barrier polynomial h(x) for mode='cbf'." },
+                        "alpha": { "type": "string", "default": "1", "description": "CBF decay rate α for ḣ + αh >= 0." },
+                        "constraints": { "type": "array", "description": "Optional S-procedure constraints [{poly, multiplier}]." },
+                        "max_iters": { "type": "integer", "default": 1500 },
+                        "emit_cert_path": { "type": "string" },
+                        "emit_lean_path": { "type": "string" }
+                    }
                 }
             }
         ]
@@ -885,10 +919,6 @@ fn dispatch_tool(name: &str, args: &Value, runtime: &OrganonAgentRuntime) -> Res
                 .and_then(|v| v.as_str())
                 .unwrap_or("picard_ode")
                 .to_string();
-            let rhs_json = args
-                .get("rhs")
-                .and_then(|v| v.as_array())
-                .ok_or("Missing rhs array")?;
             let y0_json = args
                 .get("y0")
                 .and_then(|v| v.as_array())
@@ -902,40 +932,7 @@ fn dispatch_tool(name: &str, args: &Value, runtime: &OrganonAgentRuntime) -> Res
                 .get("grid_den")
                 .and_then(|v| v.as_u64())
                 .unwrap_or(10_000);
-
-            let mut rhs: Vec<PolyQ> = Vec::with_capacity(rhs_json.len());
-            let mut rhs_cert: Vec<CertPolyQ> = Vec::with_capacity(rhs_json.len());
-            for eq in rhs_json {
-                let terms_arr = eq.as_array().ok_or("Each rhs equation must be an array")?;
-                let mut poly = Vec::new();
-                let mut poly_c = Vec::new();
-                for t in terms_arr {
-                    let pair = t
-                        .as_array()
-                        .ok_or("Each term must be [monomial, coeff_str]")?;
-                    if pair.len() != 2 {
-                        return Err("Each term must be [monomial, coeff_str]".to_string());
-                    }
-                    let mut mono = Vec::new();
-                    for f in pair[0].as_array().ok_or("Monomial must be array")? {
-                        let fa = f.as_array().ok_or("Monomial factor must be [var, exp]")?;
-                        if fa.len() != 2 {
-                            return Err("Monomial factor must be [var, exp]".to_string());
-                        }
-                        let v = fa[0].as_u64().ok_or("var index must be uint")? as usize;
-                        let e = fa[1].as_u64().ok_or("exp must be uint")? as u32;
-                        mono.push((v, e));
-                    }
-                    let c_str = pair[1]
-                        .as_str()
-                        .ok_or("coeff must be exact rational string")?;
-                    let c_rat = parse_decimal_exact(c_str).map_err(|e| e.to_string())?;
-                    poly.push((mono.clone(), c_rat));
-                    poly_c.push((mono, c_str.to_string()));
-                }
-                rhs.push(poly);
-                rhs_cert.push(poly_c);
-            }
+            let order = args.get("order").and_then(|v| v.as_u64()).unwrap_or(1) as u8;
 
             let mut y0 = Vec::with_capacity(y0_json.len());
             for iv in y0_json {
@@ -950,30 +947,117 @@ fn dispatch_tool(name: &str, args: &Value, runtime: &OrganonAgentRuntime) -> Res
                 y0.push(RationalInterval::new(lo, hi));
             }
             let h = parse_decimal_exact(step_h_str).map_err(|e| e.to_string())?;
-            let traj = integrate_coupled_picard(&rhs, &y0, &h, steps, &BigInt::from(grid_den))?;
-
             let fmt_iv = |iv: &RationalInterval| CertIntervalQ {
                 lo: format!("{}/{}", iv.lo.numer(), iv.lo.denom()),
                 hi: format!("{}/{}", iv.hi.numer(), iv.hi.denom()),
             };
-            let cert_steps: Vec<CertPicardStep> = traj
-                .iter()
-                .map(|st| CertPicardStep {
-                    y_start: st.y_start.iter().map(fmt_iv).collect(),
-                    apriori_box: st.apriori_box.iter().map(fmt_iv).collect(),
-                    y_end: st.y_end.iter().map(fmt_iv).collect(),
-                    h: format!("{}/{}", st.h.numer(), st.h.denom()),
-                })
-                .collect();
 
-            let bundle = OrganonBundle::seal(
-                model_id.clone(),
-                runtime.tcb_hash.clone(),
-                CertificatePayload::CoupledPicardODE {
-                    rhs: rhs_cert,
-                    steps: cert_steps,
-                },
-            );
+            let (traj, bundle, lean_src) = if let Some(expr_val) = args.get("expr_rhs") {
+                let cert_exprs: Vec<CertExprQ> = serde_json::from_value(expr_val.clone())
+                    .map_err(|e| format!("Invalid expr_rhs: {}", e))?;
+                let parsed_exprs: Result<Vec<_>, String> =
+                    cert_exprs.iter().map(parse_expr_q).collect();
+                let parsed_exprs = parsed_exprs?;
+                let traj = integrate_coupled_expr_picard(
+                    &parsed_exprs,
+                    &y0,
+                    &h,
+                    steps,
+                    &BigInt::from(grid_den),
+                )?;
+                let cert_steps: Vec<CertPicardStep> = traj
+                    .iter()
+                    .map(|st| CertPicardStep {
+                        y_start: st.y_start.iter().map(fmt_iv).collect(),
+                        apriori_box: st.apriori_box.iter().map(fmt_iv).collect(),
+                        y_end: st.y_end.iter().map(fmt_iv).collect(),
+                        h: format!("{}/{}", st.h.numer(), st.h.denom()),
+                    })
+                    .collect();
+                let bundle = OrganonBundle::seal(
+                    model_id.clone(),
+                    runtime.tcb_hash.clone(),
+                    CertificatePayload::CoupledExprPicardODE {
+                        rhs: cert_exprs,
+                        steps: cert_steps,
+                    },
+                );
+                let lean_src = emit_expr_picard_trajectory_module(&model_id, &parsed_exprs, &traj);
+                (traj, bundle, lean_src)
+            } else {
+                let rhs_json = args
+                    .get("rhs")
+                    .and_then(|v| v.as_array())
+                    .ok_or("Missing rhs or expr_rhs array")?;
+                let mut rhs: Vec<PolyQ> = Vec::with_capacity(rhs_json.len());
+                let mut rhs_cert: Vec<CertPolyQ> = Vec::with_capacity(rhs_json.len());
+                for eq in rhs_json {
+                    let terms_arr = eq.as_array().ok_or("Each rhs equation must be an array")?;
+                    let mut poly = Vec::new();
+                    let mut poly_c = Vec::new();
+                    for t in terms_arr {
+                        let pair = t
+                            .as_array()
+                            .ok_or("Each term must be [monomial, coeff_str]")?;
+                        if pair.len() != 2 {
+                            return Err("Each term must be [monomial, coeff_str]".to_string());
+                        }
+                        let mut mono = Vec::new();
+                        for f in pair[0].as_array().ok_or("Monomial must be array")? {
+                            let fa = f.as_array().ok_or("Monomial factor must be [var, exp]")?;
+                            if fa.len() != 2 {
+                                return Err("Monomial factor must be [var, exp]".to_string());
+                            }
+                            let v = fa[0].as_u64().ok_or("var index must be uint")? as usize;
+                            let e = fa[1].as_u64().ok_or("exp must be uint")? as u32;
+                            mono.push((v, e));
+                        }
+                        let c_str = pair[1]
+                            .as_str()
+                            .ok_or("coeff must be exact rational string")?;
+                        let c_rat = parse_decimal_exact(c_str).map_err(|e| e.to_string())?;
+                        poly.push((mono.clone(), c_rat));
+                        poly_c.push((mono, c_str.to_string()));
+                    }
+                    rhs.push(poly);
+                    rhs_cert.push(poly_c);
+                }
+
+                let traj = if order == 2 {
+                    integrate_coupled_picard_order2(&rhs, &y0, &h, steps, &BigInt::from(grid_den))?
+                } else {
+                    integrate_coupled_picard(&rhs, &y0, &h, steps, &BigInt::from(grid_den))?
+                };
+                let cert_steps: Vec<CertPicardStep> = traj
+                    .iter()
+                    .map(|st| CertPicardStep {
+                        y_start: st.y_start.iter().map(fmt_iv).collect(),
+                        apriori_box: st.apriori_box.iter().map(fmt_iv).collect(),
+                        y_end: st.y_end.iter().map(fmt_iv).collect(),
+                        h: format!("{}/{}", st.h.numer(), st.h.denom()),
+                    })
+                    .collect();
+                let payload = if order == 2 {
+                    CertificatePayload::CoupledPicardOrder2ODE {
+                        rhs: rhs_cert,
+                        steps: cert_steps,
+                    }
+                } else {
+                    CertificatePayload::CoupledPicardODE {
+                        rhs: rhs_cert,
+                        steps: cert_steps,
+                    }
+                };
+                let bundle =
+                    OrganonBundle::seal(model_id.clone(), runtime.tcb_hash.clone(), payload);
+                let lean_src = if order == 2 {
+                    emit_picard2_trajectory_module(&model_id, &rhs, &traj)
+                } else {
+                    emit_picard_trajectory_module(&model_id, &rhs, &traj)
+                };
+                (traj, bundle, lean_src)
+            };
+
             verify_bundle_independent(&bundle)?;
 
             if let Some(cp) = args.get("emit_cert_path").and_then(|v| v.as_str()) {
@@ -981,7 +1065,6 @@ fn dispatch_tool(name: &str, args: &Value, runtime: &OrganonAgentRuntime) -> Res
                 std::fs::write(cp, raw).map_err(|e| e.to_string())?;
             }
             if let Some(lp) = args.get("emit_lean_path").and_then(|v| v.as_str()) {
-                let lean_src = emit_picard_trajectory_module(&model_id, &rhs, &traj);
                 std::fs::write(lp, lean_src).map_err(|e| e.to_string())?;
             }
 
@@ -1003,9 +1086,141 @@ fn dispatch_tool(name: &str, args: &Value, runtime: &OrganonAgentRuntime) -> Res
 
             Ok(json!({
                 "model_id": model_id,
+                "order": order,
                 "steps_certified": traj.len(),
                 "final_box_approx": final_box,
                 "content_blake3": bundle.content_blake3,
+                "microchecker_verified": true
+            }))
+        }
+        "organon_certify_sos" => {
+            let model_id = args
+                .get("model_id")
+                .and_then(|v| v.as_str())
+                .unwrap_or("sos_cert")
+                .to_string();
+            let mode = args
+                .get("mode")
+                .and_then(|v| v.as_str())
+                .unwrap_or("direct");
+            let max_iters = args
+                .get("max_iters")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(1500) as usize;
+
+            let parse_poly_rat = |val: &Value| -> Result<PolyRat, String> {
+                let mut out = Vec::new();
+                for t in val.as_array().ok_or("poly must be array")? {
+                    let pair = t.as_array().ok_or("term must be [mono, coeff_str]")?;
+                    if pair.len() != 2 {
+                        return Err("term must be [mono, coeff_str]".to_string());
+                    }
+                    let mut mono = Vec::new();
+                    for f in pair[0].as_array().ok_or("mono must be array")? {
+                        let fa = f.as_array().ok_or("factor must be [var, exp]")?;
+                        if fa.len() != 2 {
+                            return Err("factor must be [var, exp]".to_string());
+                        }
+                        mono.push((
+                            fa[0].as_u64().ok_or("var uint")? as usize,
+                            fa[1].as_u64().ok_or("exp uint")? as u32,
+                        ));
+                    }
+                    let c = parse_decimal_exact(pair[1].as_str().ok_or("coeff str")?)
+                        .map_err(|e| e.to_string())?;
+                    out.push((mono, c));
+                }
+                Ok(out)
+            };
+
+            let target_int: PolyInt = match mode {
+                "lyapunov" => {
+                    let mut rhs = Vec::new();
+                    for eq in args
+                        .get("rhs")
+                        .and_then(|v| v.as_array())
+                        .ok_or("Missing rhs for lyapunov mode")?
+                    {
+                        rhs.push(parse_poly_rat(eq)?);
+                    }
+                    let v_poly = parse_poly_rat(args.get("v_poly").ok_or("Missing v_poly")?)?;
+                    let mut target_r = neg_lyapunov_derivative_rat(&rhs, &v_poly);
+                    if let Some(off_s) = args.get("offset_c").and_then(|v| v.as_str()) {
+                        let off = parse_decimal_exact(off_s).map_err(|e| e.to_string())?;
+                        target_r = add_scaled_poly_rat(
+                            &target_r,
+                            &off,
+                            &[(
+                                vec![],
+                                num_rational::BigRational::from_integer(BigInt::from(1)),
+                            )],
+                        );
+                    }
+                    poly_rat_to_int(&target_r).0
+                }
+                "cbf" => {
+                    let mut rhs = Vec::new();
+                    for eq in args
+                        .get("rhs")
+                        .and_then(|v| v.as_array())
+                        .ok_or("Missing rhs for cbf mode")?
+                    {
+                        rhs.push(parse_poly_rat(eq)?);
+                    }
+                    let h_poly = parse_poly_rat(args.get("h_poly").ok_or("Missing h_poly")?)?;
+                    let alpha = parse_decimal_exact(
+                        args.get("alpha").and_then(|v| v.as_str()).unwrap_or("1"),
+                    )
+                    .map_err(|e| e.to_string())?;
+                    let cbf_r = cbf_safety_poly_rat(&rhs, &h_poly, &alpha);
+                    poly_rat_to_int(&cbf_r).0
+                }
+                _ => {
+                    let t_r = parse_poly_rat(args.get("target").ok_or("Missing target poly")?)?;
+                    poly_rat_to_int(&t_r).0
+                }
+            };
+
+            let res = if let Some(cs) = args.get("constraints").and_then(|v| v.as_array()) {
+                let mut pairs: Vec<(PolyInt, BigInt)> = Vec::new();
+                for item in cs {
+                    let g_r = parse_poly_rat(item.get("poly").ok_or("constraint missing poly")?)?;
+                    let (g_int, _) = poly_rat_to_int(&g_r);
+                    let lam: BigInt = item
+                        .get("multiplier")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("1")
+                        .parse()
+                        .map_err(|_| "Invalid integer multiplier".to_string())?;
+                    pairs.push((g_int, lam));
+                }
+                synthesize_s_procedure_sos(
+                    &model_id,
+                    &target_int,
+                    &pairs,
+                    &runtime.tcb_hash,
+                    max_iters,
+                )?
+            } else {
+                synthesize_global_sos(&model_id, &target_int, &runtime.tcb_hash, max_iters)?
+            };
+
+            if let Some(cp) = args.get("emit_cert_path").and_then(|v| v.as_str()) {
+                let raw = serde_json::to_string_pretty(&res.bundle).map_err(|e| e.to_string())?;
+                std::fs::write(cp, raw).map_err(|e| e.to_string())?;
+            }
+            if let Some(lp) = args.get("emit_lean_path").and_then(|v| v.as_str()) {
+                std::fs::write(lp, &res.lean_source).map_err(|e| e.to_string())?;
+            }
+
+            Ok(json!({
+                "model_id": res.model_id,
+                "mode": mode,
+                "positive_scale": res.positive_scale,
+                "gram_dim": res.gram_dim,
+                "sos_terms_count": res.sos_terms_count,
+                "dykstra_iters": res.dykstra_iters,
+                "content_blake3": res.bundle.content_blake3,
                 "microchecker_verified": true
             }))
         }
@@ -1044,7 +1259,7 @@ fn main() {
                 id,
                 result: Some(json!({
                     "protocolVersion": "2024-11-05",
-                    "serverInfo": { "name": "organon-mcp", "version": "1.0.0" },
+                    "serverInfo": { "name": "organon-mcp", "version": "1.1.0" },
                     "capabilities": {
                         "tools": {},
                         "resources": {},

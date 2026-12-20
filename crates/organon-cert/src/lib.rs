@@ -10,7 +10,10 @@ use num_bigint::BigInt;
 use num_rational::BigRational;
 use num_traits::{Signed, Zero};
 use organon_ir::parse_decimal_exact;
-use organon_numerics::{eval_poly_interval_exact, PolyQ, RationalInterval};
+use organon_numerics::{
+    eval_expr_interval_exact, eval_lie_deriv_interval_exact, eval_poly_interval_exact, ExprQ,
+    PolyQ, RationalInterval,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -19,6 +22,47 @@ pub type CertMono = Vec<(usize, u32)>;
 pub type CertPolyInt = Vec<(CertMono, String)>;
 pub type CertSosDecomp = Vec<(String, CertPolyInt)>;
 pub type CertPolyQ = Vec<(CertMono, String)>;
+
+/// Exact JSON-serializable nonlinear expression AST (`ExprQ`) for `.orgnc` certificates.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "op")]
+pub enum CertExprQ {
+    Const {
+        value: String,
+    },
+    Var {
+        idx: usize,
+    },
+    Add {
+        a: Box<CertExprQ>,
+        b: Box<CertExprQ>,
+    },
+    Sub {
+        a: Box<CertExprQ>,
+        b: Box<CertExprQ>,
+    },
+    Mul {
+        a: Box<CertExprQ>,
+        b: Box<CertExprQ>,
+    },
+    Pow {
+        a: Box<CertExprQ>,
+        exp: u32,
+    },
+    Div {
+        a: Box<CertExprQ>,
+        b: Box<CertExprQ>,
+    },
+    Sin {
+        a: Box<CertExprQ>,
+    },
+    Cos {
+        a: Box<CertExprQ>,
+    },
+    Exp {
+        a: Box<CertExprQ>,
+    },
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CertIntervalQ {
@@ -83,6 +127,14 @@ pub enum CertificatePayload {
     },
     CoupledPicardODE {
         rhs: Vec<CertPolyQ>,
+        steps: Vec<CertPicardStep>,
+    },
+    CoupledPicardOrder2ODE {
+        rhs: Vec<CertPolyQ>,
+        steps: Vec<CertPicardStep>,
+    },
+    CoupledExprPicardODE {
+        rhs: Vec<CertExprQ>,
         steps: Vec<CertPicardStep>,
     },
     CalibratedFalsification {
@@ -346,6 +398,116 @@ pub fn verify_bundle_independent(bundle: &OrganonBundle) -> Result<(), String> {
             }
             Ok(())
         }
+        CertificatePayload::CoupledPicardOrder2ODE { rhs, steps } => {
+            let parsed_rhs: Result<Vec<PolyQ>, String> = rhs.iter().map(parse_poly_q).collect();
+            let parsed_rhs = parsed_rhs?;
+            let d = parsed_rhs.len();
+            let half = BigRational::new(BigInt::from(1), BigInt::from(2));
+            let mut prev_end: Option<Vec<RationalInterval>> = None;
+
+            for (s_idx, st) in steps.iter().enumerate() {
+                if st.y_start.len() != d || st.apriori_box.len() != d || st.y_end.len() != d {
+                    return Err(format!("PICARD2_DIM_MISMATCH at step {}", s_idx));
+                }
+                let h = parse_rat(&st.h)?;
+                if h.is_negative() {
+                    return Err(format!("PICARD2_NEG_STEP at step {}", s_idx));
+                }
+                let y_start = parse_box(&st.y_start)?;
+                let apriori = parse_box(&st.apriori_box)?;
+                let y_end = parse_box(&st.y_end)?;
+
+                if let Some(ref prev) = prev_end {
+                    for i in 0..d {
+                        if !prev[i].subset_of(&y_start[i]) {
+                            return Err(format!(
+                                "PICARD2_JUNCTION_DISCONTINUITY at step {} coord {}",
+                                s_idx, i
+                            ));
+                        }
+                    }
+                }
+                let h_iv = RationalInterval::point(h.clone());
+                let h2half = &h * &h * &half;
+                let h2half_iv = RationalInterval::point(h2half.clone());
+                for i in 0..d {
+                    let f_y0 = eval_poly_interval_exact(&y_start, &parsed_rhs[i]);
+                    let l_box =
+                        eval_lie_deriv_interval_exact(&parsed_rhs, &apriori, &parsed_rhs[i]);
+                    let hull2 = y_start[i]
+                        .add(&f_y0.step_hull(&h))
+                        .add(&l_box.step_hull(&h2half));
+                    let end2 = y_start[i].add(&h_iv.mul(&f_y0)).add(&h2half_iv.mul(&l_box));
+                    if !hull2.subset_of(&apriori[i]) {
+                        return Err(format!(
+                            "PICARD2_APRIORI_VIOLATION at step {} coord {}",
+                            s_idx, i
+                        ));
+                    }
+                    if !end2.subset_of(&y_end[i]) {
+                        return Err(format!(
+                            "PICARD2_ENDPOINT_VIOLATION at step {} coord {}",
+                            s_idx, i
+                        ));
+                    }
+                }
+                prev_end = Some(y_end);
+            }
+            Ok(())
+        }
+        CertificatePayload::CoupledExprPicardODE { rhs, steps } => {
+            let parsed_rhs: Result<Vec<ExprQ>, String> = rhs.iter().map(parse_expr_q).collect();
+            let parsed_rhs = parsed_rhs?;
+            let d = parsed_rhs.len();
+            let mut prev_end: Option<Vec<RationalInterval>> = None;
+
+            for (s_idx, st) in steps.iter().enumerate() {
+                if st.y_start.len() != d || st.apriori_box.len() != d || st.y_end.len() != d {
+                    return Err(format!("EXPR_PICARD_DIM_MISMATCH at step {}", s_idx));
+                }
+                let h = parse_rat(&st.h)?;
+                if h.is_negative() {
+                    return Err(format!("EXPR_PICARD_NEG_STEP at step {}", s_idx));
+                }
+                let y_start = parse_box(&st.y_start)?;
+                let apriori = parse_box(&st.apriori_box)?;
+                let y_end = parse_box(&st.y_end)?;
+
+                if let Some(ref prev) = prev_end {
+                    for i in 0..d {
+                        if !prev[i].subset_of(&y_start[i]) {
+                            return Err(format!(
+                                "EXPR_PICARD_JUNCTION_DISCONTINUITY at step {} coord {}",
+                                s_idx, i
+                            ));
+                        }
+                    }
+                }
+                let h_iv = RationalInterval::point(h.clone());
+                for i in 0..d {
+                    let f_box =
+                        eval_expr_interval_exact(&apriori, &parsed_rhs[i]).map_err(|e| {
+                            format!("EXPR_PICARD_EVAL_ERR at step {} coord {}: {}", s_idx, i, e)
+                        })?;
+                    let hull = y_start[i].add(&f_box.step_hull(&h));
+                    let end_b = y_start[i].add(&h_iv.mul(&f_box));
+                    if !hull.subset_of(&apriori[i]) {
+                        return Err(format!(
+                            "EXPR_PICARD_APRIORI_VIOLATION at step {} coord {}",
+                            s_idx, i
+                        ));
+                    }
+                    if !end_b.subset_of(&y_end[i]) {
+                        return Err(format!(
+                            "EXPR_PICARD_ENDPOINT_VIOLATION at step {} coord {}",
+                            s_idx, i
+                        ));
+                    }
+                }
+                prev_end = Some(y_end);
+            }
+            Ok(())
+        }
         CertificatePayload::CalibratedFalsification {
             predicted_interval,
             measured_ci,
@@ -377,7 +539,12 @@ pub fn export_bundle_to_antt(bundle: &OrganonBundle) -> String {
         .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
         .collect::<String>();
     let mut out = String::new();
-    out.push_str("-- Organon Multi-Prover Export (AnTT / Cartesian Cubical Type Theory)\n");
+    out.push_str(
+        "-- Organon Multi-Prover Export (experimental-antt-emitter / Cartesian Cubical Type Theory)\n",
+    );
+    out.push_str(
+        "-- Status         : experimental structural emitter (validated in CI for syntax & BLAKE3 binding; upstream `antt` binary check pending)\n",
+    );
     out.push_str(&format!("-- Model ID       : {}\n", bundle.model_id));
     out.push_str(&format!("-- Schema         : {}\n", bundle.schema_version));
     out.push_str(&format!("-- TCB SHA-256    : {}\n", bundle.tcb_hash));
@@ -473,6 +640,44 @@ fn parse_poly_q(p: &CertPolyQ) -> Result<PolyQ, String> {
         out.push((mono.clone(), parse_rat(c_str)?));
     }
     Ok(out)
+}
+
+pub fn parse_expr_q(e: &CertExprQ) -> Result<ExprQ, String> {
+    Ok(match e {
+        CertExprQ::Const { value } => ExprQ::Const {
+            value: parse_rat(value)?,
+        },
+        CertExprQ::Var { idx } => ExprQ::Var { idx: *idx },
+        CertExprQ::Add { a, b } => ExprQ::Add {
+            a: Box::new(parse_expr_q(a)?),
+            b: Box::new(parse_expr_q(b)?),
+        },
+        CertExprQ::Sub { a, b } => ExprQ::Sub {
+            a: Box::new(parse_expr_q(a)?),
+            b: Box::new(parse_expr_q(b)?),
+        },
+        CertExprQ::Mul { a, b } => ExprQ::Mul {
+            a: Box::new(parse_expr_q(a)?),
+            b: Box::new(parse_expr_q(b)?),
+        },
+        CertExprQ::Pow { a, exp } => ExprQ::Pow {
+            a: Box::new(parse_expr_q(a)?),
+            exp: *exp,
+        },
+        CertExprQ::Div { a, b } => ExprQ::Div {
+            a: Box::new(parse_expr_q(a)?),
+            b: Box::new(parse_expr_q(b)?),
+        },
+        CertExprQ::Sin { a } => ExprQ::Sin {
+            a: Box::new(parse_expr_q(a)?),
+        },
+        CertExprQ::Cos { a } => ExprQ::Cos {
+            a: Box::new(parse_expr_q(a)?),
+        },
+        CertExprQ::Exp { a } => ExprQ::Exp {
+            a: Box::new(parse_expr_q(a)?),
+        },
+    })
 }
 
 fn parse_sparse_map(

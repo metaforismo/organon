@@ -1,0 +1,53 @@
+[
+  {
+    "scenario": "repressilator_noisy",
+    "inferred_from_csv": "oscillations",
+    "measured_ci_delta_0_01": [
+      2.3754,
+      2.6334
+    ],
+    "thomas_dag_certified": true,
+    "quickxplain_mus": [
+      [
+        "no_missing_feedback_dag"
+      ]
+    ],
+    "cegis_rank1_recovery": "Candidate missing mechanism: inhibition (-) on cI -> LacI (closes 3-node negative feedback cycle)",
+    "oed_selected_experiment": "targeted_regulator_pulse_repressilator_noisy",
+    "oed_worst_case_eliminated": 2
+  },
+  {
+    "scenario": "toggle_switch_noisy",
+    "inferred_from_csv": "bistability",
+    "measured_ci_delta_0_01": [
+      3.0563,
+      3.3143
+    ],
+    "thomas_dag_certified": true,
+    "quickxplain_mus": [
+      [
+        "no_missing_feedback_dag"
+      ]
+    ],
+    "cegis_rank1_recovery": "Candidate missing mechanism: inhibition (-) on TetR -> LacI (closes 2-node positive feedback cycle)",
+    "oed_selected_experiment": "UNIQUE_CEGIS_SOLUTION_NO_OED_NEEDED",
+    "oed_worst_case_eliminated": 0
+  },
+  {
+    "scenario": "mapk_cascade_noisy",
+    "inferred_from_csv": "oscillations",
+    "measured_ci_delta_0_01": [
+      1.7646,
+      2.0226
+    ],
+    "thomas_dag_certified": true,
+    "quickxplain_mus": [
+      [
+        "no_missing_feedback_dag"
+      ]
+    ],
+    "cegis_rank1_recovery": "Candidate missing mechanism: inhibition (-) on MAPK -> MKKK (closes 3-node negative feedback cycle)",
+    "oed_selected_experiment": "targeted_regulator_pulse_mapk_cascade_noisy",
+    "oed_worst_case_eliminated": 2
+  }
+]

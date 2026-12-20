@@ -14,6 +14,15 @@
     "second_law_status": "CONSISTENT",
     "internal_irrev_rxns": 0,
     "exchange_irrev_skipped": 0,
+    "wegscheider_rev_cycles": 6,
+    "wegscheider_keq_extracted": 17,
+    "wegscheider_violations": 4,
+    "wegscheider_details": [
+      "cycle#0: |ln(∏K_eq^w)|=0.0002 rxns=[(\"React0\", \"1\"), (\"React1\", \"1\"), (\"React2\", \"1\"), (\"React3\", \"-1\"), (\"React4\", \"-1\"), (\"React5\", \"-1\")]",
+      "cycle#1: |ln(∏K_eq^w)|=0.0247 rxns=[(\"React1\", \"1\"), (\"React2\", \"1\"), (\"React4\", \"-1\"), (\"React6\", \"-1\")]",
+      "cycle#2: |ln(∏K_eq^w)|=0.0027 rxns=[(\"React3\", \"1\"), (\"React7\", \"-1\"), (\"React9\", \"-1\"), (\"React10\", \"1\")]",
+      "cycle#3: |ln(∏K_eq^w)|=0.0047 rxns=[(\"React3\", \"1\"), (\"React4\", \"1\"), (\"React7\", \"-1\"), (\"React8\", \"-1\"), (\"React9\", \"-1\"), (\"React11\", \"1\")]"
+    ],
     "positivity_bugs": 0,
     "positivity_details": [],
     "dimensional_diagnostics": 0,
@@ -22,8 +31,8 @@
     "ambiguous_jacobian_edges": 0,
     "certificates_verified": 2,
     "blake3_hashes": [
-      "6faeac645f5b082e5eb5cf8316b1c018dfeb781b2213e7056bdfb1d5aaca6003",
-      "07c130b019eab06d62c5425a158d3948291a463bdb879c9354c15f1660fb7dde"
+      "13983ea7d7a89751fe976498304aa00f15342b3fcaeca7bb6dafb2675b46ebdd",
+      "69b967ab30bedd3ca8a84fdd21d7c57d90dec2b57fed5050fa766bfe51c5664e"
     ]
   },
   {
@@ -42,6 +51,17 @@
     "second_law_status": "CONSISTENT",
     "internal_irrev_rxns": 0,
     "exchange_irrev_skipped": 0,
+    "wegscheider_rev_cycles": 6,
+    "wegscheider_keq_extracted": 17,
+    "wegscheider_violations": 6,
+    "wegscheider_details": [
+      "cycle#0: |ln(∏K_eq^w)|=0.0245 rxns=[(\"React0\", \"1\"), (\"React3\", \"-1\"), (\"React5\", \"-1\"), (\"React6\", \"1\")]",
+      "cycle#1: |ln(∏K_eq^w)|=0.0247 rxns=[(\"React1\", \"1\"), (\"React2\", \"1\"), (\"React4\", \"-1\"), (\"React6\", \"-1\")]",
+      "cycle#2: |ln(∏K_eq^w)|=0.0272 rxns=[(\"React0\", \"1\"), (\"React5\", \"-1\"), (\"React6\", \"1\"), (\"React7\", \"-1\"), (\"React9\", \"-1\"), (\"React10\", \"1\")]",
+      "cycle#3: |ln(∏K_eq^w)|=0.0227 rxns=[(\"React1\", \"1\"), (\"React2\", \"1\"), (\"React6\", \"-1\"), (\"React8\", \"-1\"), (\"React10\", \"-1\"), (\"React11\", \"1\")]",
+      "cycle#4: |ln(∏K_eq^w)|=0.0272 rxns=[(\"React0\", \"1\"), (\"React5\", \"-1\"), (\"React6\", \"1\"), (\"React9\", \"-1\"), (\"React10\", \"1\"), (\"React12\", \"-1\"), (\"React14\", \"-1\"), (\"React15\", \"1\")]",
+      "cycle#5: |ln(∏K_eq^w)|=0.0227 rxns=[(\"React1\", \"1\"), (\"React2\", \"1\"), (\"React6\", \"-1\"), (\"React10\", \"-1\"), (\"React11\", \"1\"), (\"React13\", \"-1\"), (\"React15\", \"-1\"), (\"React16\", \"1\")]"
+    ],
     "positivity_bugs": 0,
     "positivity_details": [],
     "dimensional_diagnostics": 0,
@@ -50,8 +70,8 @@
     "ambiguous_jacobian_edges": 8,
     "certificates_verified": 2,
     "blake3_hashes": [
-      "0710a57a3f5d55bbb3acf9a3146f15ee729e3cdddbd50128a773ee0347461886",
-      "06bbcadf78bf014b1c3985fabee365d50f140629438c9468b2b97777778343d6"
+      "312c54a6546fbf8f73a0a2d455b98d3bac601b22fbb6c9be25f69b2c07f5e277",
+      "a663058ceb7876e1d4334998811a75feb1c875925ab76ebf6fe037e221265ed1"
     ]
   },
   {
@@ -67,6 +87,10 @@
     "second_law_status": "CONSISTENT",
     "internal_irrev_rxns": 0,
     "exchange_irrev_skipped": 7,
+    "wegscheider_rev_cycles": 0,
+    "wegscheider_keq_extracted": 0,
+    "wegscheider_violations": 0,
+    "wegscheider_details": [],
     "positivity_bugs": 0,
     "positivity_details": [],
     "dimensional_diagnostics": 0,
@@ -75,7 +99,7 @@
     "ambiguous_jacobian_edges": 3,
     "certificates_verified": 1,
     "blake3_hashes": [
-      "ee15b56314e529f04870589ea02c23f5a1711a5ac0bcbc38c21790c161671e8a"
+      "9d57a128338ef735bf11ee122ca3a5e0a56274a8914e836d35b599b0a9532917"
     ]
   },
   {
@@ -93,6 +117,10 @@
     "second_law_status": "FUTILE_CYCLE([\"Reaction2\", \"Reaction3\"])",
     "internal_irrev_rxns": 6,
     "exchange_irrev_skipped": 3,
+    "wegscheider_rev_cycles": 0,
+    "wegscheider_keq_extracted": 0,
+    "wegscheider_violations": 0,
+    "wegscheider_details": [],
     "positivity_bugs": 0,
     "positivity_details": [],
     "dimensional_diagnostics": 0,
@@ -101,8 +129,8 @@
     "ambiguous_jacobian_edges": 1,
     "certificates_verified": 2,
     "blake3_hashes": [
-      "d786f4259f8ecd2acec8422cd316167b1a8feb6277d400c7b78481a222675a13",
-      "5979d21c53d48493c96e32d2223b4f5fca86e1232253fe5eaa391b5e8e02a3a3"
+      "b25c5dad3749d5b6385972ecd5ddd265101c16f9c9efe17340ae0fcd6d49016e",
+      "90166bfc7f6b14a098720ab8bafd52e26607e0642b67aa2bc50ccf665f6e9e47"
     ]
   },
   {
@@ -118,6 +146,10 @@
     "second_law_status": "CONSISTENT",
     "internal_irrev_rxns": 0,
     "exchange_irrev_skipped": 3,
+    "wegscheider_rev_cycles": 0,
+    "wegscheider_keq_extracted": 0,
+    "wegscheider_violations": 0,
+    "wegscheider_details": [],
     "positivity_bugs": 0,
     "positivity_details": [],
     "dimensional_diagnostics": 0,
@@ -126,7 +158,7 @@
     "ambiguous_jacobian_edges": 0,
     "certificates_verified": 1,
     "blake3_hashes": [
-      "77e61468f25abcb12212ccf1e83aba4ab88e9bd95514782ceed8970e42d7a0b4"
+      "8214afea97dcec752d46cee0c92d4da12018512a0f24130145e684aedf3c7cae"
     ]
   },
   {
@@ -142,6 +174,10 @@
     "second_law_status": "FUTILE_CYCLE([\"reaction8\", \"reaction9\"])",
     "internal_irrev_rxns": 4,
     "exchange_irrev_skipped": 9,
+    "wegscheider_rev_cycles": 0,
+    "wegscheider_keq_extracted": 0,
+    "wegscheider_violations": 0,
+    "wegscheider_details": [],
     "positivity_bugs": 0,
     "positivity_details": [],
     "dimensional_diagnostics": 0,
@@ -150,7 +186,7 @@
     "ambiguous_jacobian_edges": 3,
     "certificates_verified": 1,
     "blake3_hashes": [
-      "04407f606e6e135c5f13d36d99242605affa20f85e5bd845a1ff534f8afe5966"
+      "65b9ffaa5b0a75bf61b3d0d3d6d6355509e1f93fc88e97fc2429a1b73b95fe76"
     ]
   },
   {
@@ -178,6 +214,10 @@
     "second_law_status": "CONSISTENT",
     "internal_irrev_rxns": 10,
     "exchange_irrev_skipped": 0,
+    "wegscheider_rev_cycles": 0,
+    "wegscheider_keq_extracted": 10,
+    "wegscheider_violations": 0,
+    "wegscheider_details": [],
     "positivity_bugs": 0,
     "positivity_details": [],
     "dimensional_diagnostics": 0,
@@ -186,18 +226,18 @@
     "ambiguous_jacobian_edges": 0,
     "certificates_verified": 12,
     "blake3_hashes": [
-      "0c0f706b589b6abd21a5de295ac940dcadc80f2f4520ea8c1fc6b291da6e716a",
-      "796b0400beaa33ece1dab5f95f697b725538bb0c950cd22732e4f0ea5bc283f1",
-      "742c92a0ed767926bcec33e9a04598e8bf59eb87063aca813243e10e076de1d7",
-      "ad72608f2eb46d218ef19a889421b41fb40c26439c822cfbcb3ce6447e983b13",
-      "e9800660fb8f9b77880426d148c96ba27361218f79f66459ccd483e3da6eefd9",
-      "7513ad2487a93ed3a947f8df6747666cb03aab454f5b8eb59350c3be62662337",
-      "89c13b06b5b9587e96ef2571227d38d80bdd5e091a3176e819ccfbbfc4bdcda7",
-      "b0bcaefad000f2d02f2cc0d9f3db17ee8e30f6dd6e709427af285b7a282d9882",
-      "36bd8e237829be32a7289d740d8311bfa398355ffea43d9b05fe7099a4705d1c",
-      "40573bffbbff6f47061c58b3f829ca939e8835c307b218f50e9806c526debabf",
-      "3761187f1c9da98957295d67c7a8fa42ad1900b9550dccbb76896d35c9fe8cc0",
-      "94a86aa5325c62f9037a69a86cbb669db4ffc90bf9f92e2f871695ca38326dbe"
+      "28553159cdb74e026c65f01d548c9116e0d052ddfd7550292a6ceadb59b9c326",
+      "f6c550716e2a53e988b4591cb59b1ff79f29fc3e390809fc23301634f887e3a7",
+      "7c272321bd118036b94e32409c1ab4dc694ae2f4973064a8645f4371ccce5f1e",
+      "c70f6bc218da3ca01c092bbe55a1436b9ee8a7beb99c823628571257c13b2441",
+      "5c2f2638181fee531ce143bf14eb63d72257edf383c384dfebd2c42a54b15ccc",
+      "703dab98e9c4ae775518a5cf57e424ddae4e25336df332e040d5d608f6c5b8a4",
+      "5fb388314c439ac5fdb91fb21462193eb75f70ddb5f4bc416a9cfe2e3701d7a6",
+      "b035360bb9e748dc19440b5229cf4c35a9a3bf642ea987c47d1da52720eb4cf7",
+      "755d954fbb66cc68598cae19007738376df38ca4c7ead5f7c21ac47c01636356",
+      "2d78cdfbe5c6badc899f94b801b3a20d39fff40ce4b6623e1854711515ab25a4",
+      "710892ad5da79383c9cf0a38902423541b5d99bf631859cdc50524aca38831fb",
+      "3ee08ad31e973318f0632f5e8db9f8968cea83c08e67dc4dce10426595db14e8"
     ]
   },
   {
@@ -217,6 +257,10 @@
     "second_law_status": "FUTILE_CYCLE([\"J0\", \"J1\"])",
     "internal_irrev_rxns": 10,
     "exchange_irrev_skipped": 0,
+    "wegscheider_rev_cycles": 0,
+    "wegscheider_keq_extracted": 0,
+    "wegscheider_violations": 0,
+    "wegscheider_details": [],
     "positivity_bugs": 0,
     "positivity_details": [],
     "dimensional_diagnostics": 0,
@@ -225,10 +269,10 @@
     "ambiguous_jacobian_edges": 32,
     "certificates_verified": 4,
     "blake3_hashes": [
-      "89dcde743118fe65aa018dac67ba7cdd9d455fde12852c35e3f6ab8dd3a5e1c4",
-      "15d875658892041a62f82714e1d6744c00b7e1530e270d8c820dcfefdcc4fb41",
-      "096e7d87134c47c3e198fc3853a377a3010671fc9388feed1a08cc3245852b5f",
-      "ba7b91f2ae36b9e509fb024146eb081e37bcd8ad15118b98ee104749a3b7cae6"
+      "51869042c8adf431870165f683b32adeaacb0f8e7f37e3f4d9b9cf249b60049d",
+      "5e70eddb98638bcecf5fd3fa2eb18580d64f1c51ce7548d120bf9b7a3ce01462",
+      "ebd3c728b236b84cf341adc638700adb840aca82b5181c29872e711740534c04",
+      "c48c05838f6e8b9e9ebf4c43815175d1126a14c3254867c15b5d8ad26b9082a4"
     ]
   },
   {
@@ -252,6 +296,10 @@
     "second_law_status": "FUTILE_CYCLE([\"Reaction1\", \"Reaction2\"])",
     "internal_irrev_rxns": 30,
     "exchange_irrev_skipped": 0,
+    "wegscheider_rev_cycles": 0,
+    "wegscheider_keq_extracted": 0,
+    "wegscheider_violations": 0,
+    "wegscheider_details": [],
     "positivity_bugs": 0,
     "positivity_details": [],
     "dimensional_diagnostics": 0,
@@ -260,14 +308,14 @@
     "ambiguous_jacobian_edges": 0,
     "certificates_verified": 8,
     "blake3_hashes": [
-      "0377600a45529bc672cbd02c8efbfed64da00c0dd7e4de279daf58c167b424b2",
-      "86c343e354be756c6c333cb6aceb2734a12b7284b122b557fcd4ddff1ff2b524",
-      "2599f19d59370dd1fb3225c2d631c9b67ca8e48ae05992c0cb29c1a2b6659ffc",
-      "a99a5b15e6a927ea8ea39331c50fa78e7ee50618a823fa106b5db55dcbe74279",
-      "91b5f5e09addc983e4b454da968432c1aece7581dad71ff7943b7cb77a0a3208",
-      "165553f7fa6c7905e6fe6e746bb49adf7c1433716d3b1178c1fb316c1f6ea5a4",
-      "6fcb044efe5e2089cdc5fe9d10fc32c745fc663eba16b9cf4d7044f7df1c6b73",
-      "97c70d889cd0c5e4f55529e827c475c7e033c1608e8b1803cc1341a026763f94"
+      "307b8810ef5c82f6b74424bb4e7a2710d72ccd55a9174600cd4d709f8cef4627",
+      "998dc40da5d87e94484c83744849f707cd99a2d574420a7897fb691cec1ee178",
+      "2394e136a0e68ed42199652aa09f28d52dae38c3435cfda743674562f65fb44c",
+      "441ce354d6d072d9f53af0be5aef02d56df47c94b6322b6a0b1ac4688b77811a",
+      "0531e1fb516d69cbfe960eef863106f0a968381b99fda20f0a3044ce0df70f31",
+      "8f5984c5d0cdeba22a465f80fb2271b186a450ca22bb6bff37012d3033a5fd14",
+      "54df83c1e894883da285a49ef970f53f21978ecac87473ac5d4347b05ee78646",
+      "c792f5a9f8257b6dc4e3b181567d3aa46d132cfdf384409f6ae58f30ae67ec7d"
     ]
   },
   {
@@ -283,6 +331,10 @@
     "second_law_status": "CONSISTENT",
     "internal_irrev_rxns": 0,
     "exchange_irrev_skipped": 12,
+    "wegscheider_rev_cycles": 0,
+    "wegscheider_keq_extracted": 0,
+    "wegscheider_violations": 0,
+    "wegscheider_details": [],
     "positivity_bugs": 0,
     "positivity_details": [],
     "dimensional_diagnostics": 0,
@@ -307,6 +359,10 @@
     "second_law_status": "FUTILE_CYCLE([\"rP01\", \"rP10\"])",
     "internal_irrev_rxns": 6,
     "exchange_irrev_skipped": 4,
+    "wegscheider_rev_cycles": 0,
+    "wegscheider_keq_extracted": 0,
+    "wegscheider_violations": 0,
+    "wegscheider_details": [],
     "positivity_bugs": 0,
     "positivity_details": [],
     "dimensional_diagnostics": 0,
@@ -315,8 +371,8 @@
     "ambiguous_jacobian_edges": 13,
     "certificates_verified": 2,
     "blake3_hashes": [
-      "5b3e3216df4049acd98f36ac17347f5b1cacf1787a4e5077c9e90ebeadd3b541",
-      "552f5b5d2c1285fd1a952f34b718ba0aef2c48cce2c3df4cd2c91148e3c8b8e1"
+      "0ca813f0c8ad48abfdc455f5eb50b694946103946156500c71b5f05874ebd35f",
+      "0c6716913e92f4cafc1862a28df13cda36be6af3a18e4d859d1234d16cbd436c"
     ]
   },
   {
@@ -336,6 +392,10 @@
     "second_law_status": "CONSISTENT",
     "internal_irrev_rxns": 6,
     "exchange_irrev_skipped": 8,
+    "wegscheider_rev_cycles": 0,
+    "wegscheider_keq_extracted": 0,
+    "wegscheider_violations": 0,
+    "wegscheider_details": [],
     "positivity_bugs": 0,
     "positivity_details": [],
     "dimensional_diagnostics": 0,
@@ -344,10 +404,10 @@
     "ambiguous_jacobian_edges": 88,
     "certificates_verified": 4,
     "blake3_hashes": [
-      "648f18292e38562f3299d69fcc84794f04fdbec7ce900572d378adbf8ff8ae52",
-      "555e2555efa44f3ac998716a56c28ab9d67678ab2e315298941e32adedac09ce",
-      "f45773281ae6eebd4fe4e238bf1fd81df9957cf72462bb2013ace43812b4ad0a",
-      "91e22dca0b30cdc97d4ce3fae67e23d60b60fb20a34e922c222399a483b9c741"
+      "a961cadf37b28835aa50e17c8006fe6f554c529e911ffc00f882fcc81ffe77af",
+      "99df8d9d0f5a99f33c2234b7ad4866c771ecabd724e61448f47fabbb3ed749a5",
+      "3c5cb96f761fa1029dff7d6cf04edd7fc0da8e1b0b3ea76fdef2594d4cea0a46",
+      "527bd55cf3438656068fc51570670f4620ba94701dffcbd98e5bf52990c78c24"
     ]
   },
   {
@@ -363,6 +423,10 @@
     "second_law_status": "FUTILE_CYCLE([\"P0_to_P1\", \"P1_to_P0\"])",
     "internal_irrev_rxns": 8,
     "exchange_irrev_skipped": 14,
+    "wegscheider_rev_cycles": 0,
+    "wegscheider_keq_extracted": 0,
+    "wegscheider_violations": 0,
+    "wegscheider_details": [],
     "positivity_bugs": 0,
     "positivity_details": [],
     "dimensional_diagnostics": 0,
@@ -371,7 +435,7 @@
     "ambiguous_jacobian_edges": 34,
     "certificates_verified": 1,
     "blake3_hashes": [
-      "c37b17aec2efe31ec16443cf46a64d2d379004e6957b4408f5596f3ae1f2531c"
+      "b1bf850ab31d68a41cba18a09bed5f551dc7e60efb45a4d1933a28108d445ea9"
     ]
   },
   {
@@ -391,6 +455,10 @@
     "second_law_status": "CONSISTENT",
     "internal_irrev_rxns": 4,
     "exchange_irrev_skipped": 0,
+    "wegscheider_rev_cycles": 0,
+    "wegscheider_keq_extracted": 6,
+    "wegscheider_violations": 0,
+    "wegscheider_details": [],
     "positivity_bugs": 0,
     "positivity_details": [],
     "dimensional_diagnostics": 0,
@@ -399,10 +467,10 @@
     "ambiguous_jacobian_edges": 0,
     "certificates_verified": 4,
     "blake3_hashes": [
-      "0facc0690fa186cea3dbea50bb1445bfb37f9a62374fdac5dcd6bff4df4e0c31",
-      "2a2d3e4b41be002902406663abebc98bdad9d1cdaeede40cbeec27f749b76f29",
-      "2ec8d6ab108b28f442c6b6c0938f29aae9a55069055647f2f9f5da74398cf790",
-      "c82a2daaa1f26427187f5b9613872fcbc082a087bf79cb75bfcadfe5dbc2d72b"
+      "b56859e55d6dec56a6973252de463062ed417331bbfae0106d5bfbe1391ac9f1",
+      "0f4437521a6b52a0d5ca88c22804dd17a3c677749cc4e2dd6cfb3c7761208055",
+      "92c8e46a8e9072fe79a1c28c6f0775eb229ab5e26ec1fb6a493d574c4611b93c",
+      "bb61dcd02e36146b56205a4e7c96e2a6bc397ad41a006220a36da33daec16d71"
     ]
   },
   {
@@ -422,6 +490,10 @@
     "second_law_status": "CONSISTENT",
     "internal_irrev_rxns": 7,
     "exchange_irrev_skipped": 0,
+    "wegscheider_rev_cycles": 0,
+    "wegscheider_keq_extracted": 10,
+    "wegscheider_violations": 0,
+    "wegscheider_details": [],
     "positivity_bugs": 0,
     "positivity_details": [],
     "dimensional_diagnostics": 0,
@@ -430,10 +502,10 @@
     "ambiguous_jacobian_edges": 0,
     "certificates_verified": 4,
     "blake3_hashes": [
-      "34221fb7e897da85fc0573c4a1fe1e617ef4ba6c825d1296e58e3e8a6a703b24",
-      "1486ed14e3457b9a3c9596f50d0487b79642452ccbae4dd6b2a09cfad0fe65fc",
-      "5729c898f788329d238bfff971b4b68fcf298e0a0a3a2647d7454e7e330f9c84",
-      "046416686a216d825a9d85061c3cc39708299d2fb9d38bd1dbfc92362bc7d512"
+      "1fca93ef30a7c0c4b2d1b38e5095a9a014229ce651b6704b3db258a09f13f191",
+      "c70128e5a1adccca66b2904796de9ee75e325715e105b13a5ab4a1ec0cfd2836",
+      "315beaa1e892be4c1d08bbfb7bc11b17d642694441fc059849dc80666c6e9b7d",
+      "2cb152fda49bf8c1bb3204aac61f1db1ea7ed658ed3caa5aac08c7119504bffb"
     ]
   },
   {
@@ -452,6 +524,10 @@
     "second_law_status": "FUTILE_CYCLE([\"Reaction5\", \"Reaction6\"])",
     "internal_irrev_rxns": 12,
     "exchange_irrev_skipped": 4,
+    "wegscheider_rev_cycles": 0,
+    "wegscheider_keq_extracted": 0,
+    "wegscheider_violations": 0,
+    "wegscheider_details": [],
     "positivity_bugs": 0,
     "positivity_details": [],
     "dimensional_diagnostics": 0,
@@ -460,9 +536,9 @@
     "ambiguous_jacobian_edges": 0,
     "certificates_verified": 3,
     "blake3_hashes": [
-      "f3a8f00770c25a4d79b74bd52be6f0ada10fb606311db868ceef815e727c6260",
-      "e73cde83baed6ca20a247bbf7be2a65e0ad4b5907982f644cafa41c50cd70377",
-      "e061341deab0fb3cc25449dcf123ffb524839f9048bf4ffb8af1e6d997bc918b"
+      "4404a1c3d4082568cbdb28faceaf6b7d5bc6570d1ddd8337463c88fd78f9a2cb",
+      "da4b2428bf7589156c776501849eb2f9a49ed5b847406a4d98a86c396c425f33",
+      "90e8219fc4243ec2b9aad8d06a3a04beefb90883f0c73e43d7acb44f31aeff59"
     ]
   },
   {
@@ -478,6 +554,10 @@
     "second_law_status": "CONSISTENT",
     "internal_irrev_rxns": 6,
     "exchange_irrev_skipped": 10,
+    "wegscheider_rev_cycles": 0,
+    "wegscheider_keq_extracted": 4,
+    "wegscheider_violations": 0,
+    "wegscheider_details": [],
     "positivity_bugs": 0,
     "positivity_details": [],
     "dimensional_diagnostics": 0,
@@ -486,7 +566,7 @@
     "ambiguous_jacobian_edges": 31,
     "certificates_verified": 1,
     "blake3_hashes": [
-      "7b4f55e449e142b737df92c53490ff0a3ffd9513bb7b65fc93714f435defe568"
+      "5f53e525839c06348588a0cf9824b64d207deec0d3e1032ab217d0c973d694de"
     ]
   },
   {
@@ -509,6 +589,14 @@
     "second_law_status": "CONSISTENT",
     "internal_irrev_rxns": 3,
     "exchange_irrev_skipped": 0,
+    "wegscheider_rev_cycles": 5,
+    "wegscheider_keq_extracted": 22,
+    "wegscheider_violations": 3,
+    "wegscheider_details": [
+      "cycle#1: |ln(∏K_eq^w)|=0.0023 rxns=[(\"v9\", \"1\"), (\"v10\", \"1\"), (\"v11\", \"1\"), (\"v17\", \"-1\"), (\"v19\", \"-1\"), (\"v24\", \"1\")]",
+      "cycle#3: |ln(∏K_eq^w)|=0.4000 rxns=[(\"v9\", \"1\"), (\"v10\", \"1\"), (\"v11\", \"1\"), (\"v17\", \"-1\"), (\"v18\", \"-1\"), (\"v20\", \"1\"), (\"v22\", \"-1\"), (\"v24\", \"1\")]",
+      "cycle#4: |ln(∏K_eq^w)|=0.4045 rxns=[(\"v15\", \"1\"), (\"v20\", \"-1\"), (\"v23\", \"-1\"), (\"v24\", \"-1\")]"
+    ],
     "positivity_bugs": 0,
     "positivity_details": [],
     "dimensional_diagnostics": 0,
@@ -517,13 +605,13 @@
     "ambiguous_jacobian_edges": 6,
     "certificates_verified": 7,
     "blake3_hashes": [
-      "94e5618b433c61a6179589f4482e31c0ae6eb6c3adcd6c29a5c481deec2eb37b",
-      "56b49b36607deb37fbcd58371ed694d02b3470746d98d38417db73dce6b4f58b",
-      "19a3f038c27e91374e81ca1afab70d5d6c6578955076600ae16914582bbb8b7d",
-      "0587f8984f0c5b9c7d118ddc4ea61feeabcacf2cc5f5d7daf7934fbbfa80f845",
-      "45654ae7ce665166a27a731bf703b22f99db1f6789d34efa8dbae418e6dace11",
-      "ee8981e25ce6e812e4c9328183cfd2bdad3e44ac926313f0b9220c8d5b2c42ba",
-      "beaf9d870915434a32d8fc79ccc731b25dc412020f7d542579fb3ff518561599"
+      "b9991aa293e8314e794dd5a39694bd7398b851a97c09985e8b7b0f3355fc6aad",
+      "35fc0704a9690ad7dac5159c5e6b0d51e931c367572765caab558f95edaf4569",
+      "c68491f01ecc926aff9768f752a0153e692cba98c2739c4d011fdbf5e5b3bea7",
+      "e9e870bcd3d95451d0dcf35e015aacda1aad6cdd36482af585ae9001247d71d6",
+      "14ae301bd3465d7cfd0c0aab05b82037c14bd7af09382e95bbd74ec69190cfe6",
+      "811e82ccf1f9a385ec9e8979605792b1057aabe98257cb5db47a9c545d935f40",
+      "23ad86ddd7ef963c7f2560b32d22a0108cbe117a66855e328bc4546b1ef3d6fe"
     ]
   },
   {
@@ -542,6 +630,10 @@
     "second_law_status": "CONSISTENT",
     "internal_irrev_rxns": 0,
     "exchange_irrev_skipped": 0,
+    "wegscheider_rev_cycles": 0,
+    "wegscheider_keq_extracted": 2,
+    "wegscheider_violations": 0,
+    "wegscheider_details": [],
     "positivity_bugs": 1,
     "positivity_details": [
       "POSITIVITY_VIOLATION: reaction 'vPFK' consumes 'ATP' with v > 0 even at [ATP]=0"
@@ -552,8 +644,8 @@
     "ambiguous_jacobian_edges": 63,
     "certificates_verified": 2,
     "blake3_hashes": [
-      "89ad2e7b802ea16e860948cb3579359a9bc6be7448670d384886cf63ec7581f7",
-      "92184301fc30a544756ff3499cfea30f665558199a42527c0793a6113571eb80"
+      "16a1496022fc744c2b55f028fabd382a78f3012b0fcc6e6802cd0acb4ea13951",
+      "5ade11791787b0826fe6529e82fcef4e97bca5712dac2dc80daba7a23fcc903a"
     ]
   },
   {
@@ -574,6 +666,10 @@
     "second_law_status": "CONSISTENT",
     "internal_irrev_rxns": 1,
     "exchange_irrev_skipped": 5,
+    "wegscheider_rev_cycles": 0,
+    "wegscheider_keq_extracted": 0,
+    "wegscheider_violations": 0,
+    "wegscheider_details": [],
     "positivity_bugs": 6,
     "positivity_details": [
       "POSITIVITY_VIOLATION: reaction 'vGLYCO' consumes 'G6P' with v > 0 even at [G6P]=0",
@@ -589,11 +685,11 @@
     "ambiguous_jacobian_edges": 99,
     "certificates_verified": 5,
     "blake3_hashes": [
-      "8cf5b6011dece82829468f51ae8bd9a706f990ae91b1897b087c2673d08884ab",
-      "19003f21ee8229f40dcd9fe159725b8d7e390797cb057d24157870dcb2c94bff",
-      "777fe6f11f5cc528e9e9d6503cc6049d9a25809567ef28dbb4c33c6bf1ca1b68",
-      "96007899b07133c8f378dcfd2170f82106381929d31f4fbf1687eb7319176cf5",
-      "f15744774feaa3045044da5fef6c8df441c8a2b0ae033b28c7fd02fd64b59aa9"
+      "d7ef3eb218bfe608db77b6e0e0f9ecbea502d068243fd8032b89c83666702fee",
+      "6962c319c3d68532d298b30e7745dbf02559858ec89bbc56cf0c76e9b4be427c",
+      "98c4c964f817623f8ebd81c12d482b5ee9231542b82e057535a5f35c85fbd935",
+      "7cfd0df29ae1c217e6850713941b93e512c038a72feeb8c7bf8b9da88f1d4f01",
+      "6e1ef3964d1eeb63651b5d4c0408f8d5c09dc7434812bbf4fac1ce8dc6694ea1"
     ]
   }
 ]

@@ -10,7 +10,9 @@ import tempfile
 from organon_gym import OrganonClient, OrganonWorkerPool
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[3]
-MCP_BIN = str(REPO_ROOT / "target" / "debug" / "organon-mcp")
+_DEBUG_MCP = REPO_ROOT / "target" / "debug" / "organon-mcp"
+_RELEASE_MCP = REPO_ROOT / "target" / "release" / "organon-mcp"
+MCP_BIN = str(_DEBUG_MCP if _DEBUG_MCP.exists() else _RELEASE_MCP)
 LEAN_DIR = str(REPO_ROOT / "lean")
 DAEMON_BIN = str(REPO_ROOT / "lean" / ".lake" / "build" / "bin" / "organon-daemon")
 BROKEN_REPRESSILATOR = str(REPO_ROOT / "demos" / "discovery" / "broken_repressilator.xml")
@@ -116,9 +118,10 @@ def test_async_worker_pool_live_rlvr_and_redteam() -> None:
         async with OrganonWorkerPool(binary=MCP_BIN, workers=2, env=_mcp_env()) as pool:
             tools = await pool.list_tools()
             tool_names = {t["name"] for t in tools}
-            assert len(tool_names) == 9
+            assert len(tool_names) == 10
             assert "organon_verify_lean" in tool_names
             assert "organon_certify_ode" in tool_names
+            assert "organon_certify_sos" in tool_names
 
             # Verify MCP resources & prompts
             resources = await pool.list_resources()
@@ -126,13 +129,27 @@ def test_async_worker_pool_live_rlvr_and_redteam() -> None:
             prompts = await pool.list_prompts()
             assert len(prompts) >= 2
 
-            # Certify nonlinear Lotka-Volterra coupled ODE via organon_certify_ode:
+            # Certify automatic SOS (10th MCP tool) for 2HDM quartic potential:
+            sos_res = await pool.certify_sos(
+                model_id="higgs_mcp_test",
+                mode="direct",
+                target=[
+                    [[[0, 4]], "2"],
+                    [[[0, 2], [1, 2]], "-4"],
+                    [[[1, 4]], "3"],
+                ],
+            )
+            assert sos_res["microchecker_verified"] is True
+            assert sos_res["sos_terms_count"] >= 1
+
+            # Certify nonlinear Lotka-Volterra coupled ODE via Order-2 Taylor-Picard (`order=2`):
             #   dx/dt = x - x*y,  dy/dt = x*y - y
             with tempfile.TemporaryDirectory() as tmp:
                 ode_cert = os.path.join(tmp, "lv.orgnc")
                 ode_lean = os.path.join(tmp, "lv.lean")
                 ode_res = await pool.certify_ode(
                     model_id="lotka_volterra_mcp",
+                    order=2,
                     rhs=[
                         [[[[0, 1]], "1"], [[[0, 1], [1, 1]], "-1"]],
                         [[[[0, 1], [1, 1]], "1"], [[[1, 1]], "-1"]],

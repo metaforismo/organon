@@ -24,6 +24,7 @@ organon-ir = { path = "../organon-ir" }
 organon-numerics = { path = "../organon-numerics" }
 organon-oed = { path = "../organon-oed" }
 organon-sbml = { path = "../organon-sbml" }
+organon-sos = { path = "../organon-sos" }
 organon-sym = { path = "../organon-sym" }
 organon-thermo = { path = "../organon-thermo" }
 serde.workspace = true

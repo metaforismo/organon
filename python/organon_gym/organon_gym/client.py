@@ -200,28 +200,75 @@ class OrganonWorkerPool:
 
     async def certify_ode(
         self,
-        rhs: list[list[Any]],
+        rhs: list[list[Any]] | None,
         y0: list[list[str]],
         step_h: str,
         steps: int = 10,
         grid_den: int = 10_000,
         model_id: str = "picard_ode",
+        order: int = 1,
+        expr_rhs: list[dict[str, Any]] | None = None,
         emit_cert_path: str | None = None,
         emit_lean_path: str | None = None,
     ) -> dict[str, Any]:
         args: dict[str, Any] = {
             "model_id": model_id,
-            "rhs": rhs,
+            "order": order,
             "y0": y0,
             "step_h": step_h,
             "steps": steps,
             "grid_den": grid_den,
         }
+        if expr_rhs is not None:
+            args["expr_rhs"] = expr_rhs
+        elif rhs is not None:
+            args["rhs"] = rhs
         if emit_cert_path is not None:
             args["emit_cert_path"] = emit_cert_path
         if emit_lean_path is not None:
             args["emit_lean_path"] = emit_lean_path
         return await self.call_tool("organon_certify_ode", args)
+
+    async def certify_sos(
+        self,
+        *,
+        model_id: str = "sos_cert",
+        mode: str = "direct",
+        target: list[Any] | None = None,
+        rhs: list[Any] | None = None,
+        v_poly: list[Any] | None = None,
+        offset_c: str | None = None,
+        h_poly: list[Any] | None = None,
+        alpha: str | None = None,
+        constraints: list[dict[str, Any]] | None = None,
+        max_iters: int = 1500,
+        emit_cert_path: str | None = None,
+        emit_lean_path: str | None = None,
+    ) -> dict[str, Any]:
+        args: dict[str, Any] = {
+            "model_id": model_id,
+            "mode": mode,
+            "max_iters": max_iters,
+        }
+        if target is not None:
+            args["target"] = target
+        if rhs is not None:
+            args["rhs"] = rhs
+        if v_poly is not None:
+            args["v_poly"] = v_poly
+        if offset_c is not None:
+            args["offset_c"] = offset_c
+        if h_poly is not None:
+            args["h_poly"] = h_poly
+        if alpha is not None:
+            args["alpha"] = alpha
+        if constraints is not None:
+            args["constraints"] = constraints
+        if emit_cert_path is not None:
+            args["emit_cert_path"] = emit_cert_path
+        if emit_lean_path is not None:
+            args["emit_lean_path"] = emit_lean_path
+        return await self.call_tool("organon_certify_sos", args)
 
     async def list_resources(self) -> list[dict[str, Any]]:
         proc = await self._queue.get()

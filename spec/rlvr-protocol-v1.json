@@ -28,7 +28,7 @@
       "required": ["status", "reward", "cached", "latency_ms", "proof_hash", "axioms_used", "diagnostics"],
       "properties": {
         "status": {
-          "enum": ["VERIFIED", "REJECTED_LEXER", "COMPILE_ERROR", "AUDIT_REJECTED", "DAEMON_ERROR"]
+          "enum": ["VERIFIED", "REJECTED_LEXER", "RESOURCE_EXCEEDED", "COMPILE_ERROR", "AUDIT_REJECTED", "DAEMON_ERROR"]
         },
         "reward": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
         "cached": { "type": "boolean" },

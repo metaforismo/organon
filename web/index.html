@@ -73,8 +73,8 @@
 <body>
   <header>
     <div>
-      <h1>ORGANON v0.9 &middot; Formal Compiler of Falsifiable Science</h1>
-      <div class="sub">100% Client-Side Explorer &mdash; Zero Server Uploads &middot; 125-Model BioModels Atlas &middot; <code>.orgnc</code> + Lean 4 TCB</div>
+      <h1>ORGANON v1.1 &middot; Formal Compiler of Falsifiable Science</h1>
+      <div class="sub">100% Client-Side Explorer &mdash; Zero Server Uploads &middot; 300-Model BioModels + Wegscheider Atlas &middot; <code>.orgnc</code> + Lean 4 TCB</div>
     </div>
     <div id="wasmStatus" class="pill warn">Checking WASM module&hellip;</div>
   </header>
@@ -126,10 +126,11 @@
           <option value="">All Findings</option>
           <option value="positivity">Positivity Violations Only</option>
           <option value="futile">2nd Law Futile Cycles Only</option>
+          <option value="wegscheider">Wegscheider Violations Only</option>
           <option value="conservation">Has Conservation Laws</option>
           <option value="thomas_ok">Thomas Oscillation-Free / DAG</option>
         </select>
-        <button id="loadReportBtn">Reload 125-Model Atlas</button>
+        <button id="loadReportBtn">Reload 300-Model Atlas</button>
       </div>
       <div style="overflow-x:auto; max-height:620px;">
         <table>
@@ -142,6 +143,7 @@
               <th>Rxns</th>
               <th>Conservation</th>
               <th>2nd Law (Farkas)</th>
+              <th>Wegscheider</th>
               <th>Positivity</th>
               <th>Thomas</th>
               <th>.orgnc</th>
@@ -182,6 +184,9 @@
       const posHtml = r.positivity_details && r.positivity_details.length
         ? `<div><strong style="color:var(--bad);">Verified Boundary Positivity Violations (${r.positivity_bugs}):</strong><ul class="compact">${r.positivity_details.map(e => `<li>${esc(e)}</li>`).join("")}</ul></div>`
         : `<div style="color:var(--ok);">Zero boundary positivity violations.</div>`;
+      const wegHtml = r.wegscheider_details && r.wegscheider_details.length
+        ? `<div><strong style="color:var(--warn);">Wegscheider Detailed-Balance Mismatches (${r.wegscheider_violations} / ${r.wegscheider_rev_cycles} cycles):</strong><ul class="compact">${r.wegscheider_details.slice(0, 6).map(e => `<li>${esc(e)}</li>`).join("")}</ul></div>`
+        : `<div class="muted">Wegscheider reversible cycles: ${r.wegscheider_rev_cycles || 0} checked, 0 violations.</div>`;
       const hashesHtml = r.blake3_hashes && r.blake3_hashes.length
         ? `<div><strong>BLAKE3 .orgnc Certificate Digests (${r.certificates_verified}):</strong><ul class="compact">${r.blake3_hashes.slice(0, 6).map(h => `<li>${esc(h)}</li>`).join("")}${r.blake3_hashes.length > 6 ? `<li>&hellip; (+${r.blake3_hashes.length - 6} more)</li>` : ""}</ul></div>`
         : "";
@@ -194,6 +199,7 @@
           Thomas: <code>is_dag=${r.thomas_is_dag}, no_negative_cycles=${r.thomas_no_negative_cycles}</code>
         </p>
         ${posHtml}
+        ${wegHtml}
         ${consHtml}
         ${hashesHtml}
       `;
@@ -209,6 +215,7 @@
         if (cls && r.model_class !== cls) return false;
         if (f === "positivity" && r.positivity_bugs === 0) return false;
         if (f === "futile" && !r.second_law_status.startsWith("FUTILE")) return false;
+        if (f === "wegscheider" && !(r.wegscheider_violations > 0)) return false;
         if (f === "conservation" && r.conservation_laws === 0) return false;
         if (f === "thomas_ok" && !(r.thomas_is_dag || r.thomas_no_negative_cycles)) return false;
         if (q) {
@@ -230,6 +237,9 @@
       tbody.innerHTML = filtered.map((r, idx) => {
         const thermoClass = r.second_law_status === "CONSISTENT" ? "ok" : "warn";
         const thermoShort = r.second_law_status === "CONSISTENT" ? "CONSISTENT" : "FUTILE_CYCLE";
+        const wegCount = r.wegscheider_violations || 0;
+        const wegClass = wegCount === 0 ? "ok" : "warn";
+        const wegLabel = r.wegscheider_rev_cycles ? `${wegCount}/${r.wegscheider_rev_cycles}` : "—";
         const posClass = r.positivity_bugs === 0 ? "ok" : "bad";
         const thomasLabel = r.thomas_is_dag ? "DAG" : (r.thomas_no_negative_cycles ? "No Neg Cycle" : "Cycle OK");
         const bid = r.biomodel_id || r.model_id;
@@ -241,6 +251,7 @@
           <td>${r.reactions}</td>
           <td><strong>${r.conservation_laws}</strong></td>
           <td><span class="pill ${thermoClass}" title="${esc(r.second_law_status)}">${thermoShort}</span></td>
+          <td><span class="pill ${wegClass}">${wegLabel}</span></td>
           <td><span class="pill ${posClass}">${r.positivity_bugs}</span></td>
           <td>${thomasLabel}</td>
           <td>${r.certificates_verified}</td>
@@ -253,7 +264,7 @@
     }
 
     async function loadBundledReport() {
-      for (const url of ["../demos/biomodels/audit_report_125.json", "../demos/biomodels/audit_report.json"]) {
+      for (const url of ["./audit_report_300.json", "../demos/biomodels/audit_report_300.json", "../demos/biomodels/audit_report_125.json", "../demos/biomodels/audit_report.json"]) {
         try {
           const resp = await fetch(url);
           if (resp.ok) {

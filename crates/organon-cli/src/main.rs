@@ -7,10 +7,11 @@ use num_bigint::BigInt;
 use num_traits::Zero;
 use organon_cegis::{has_positive_cycle, synthesize_minimal_mechanism_repairs, ObservedPhenomenon};
 use organon_cert::{
-    export_bundle_to_antt, verify_bundle_independent, CertIntervalQ, CertPicardStep, CertPolyQ,
-    CertificatePayload, OrganonBundle,
+    export_bundle_to_antt, parse_expr_q, verify_bundle_independent, CertExprQ, CertIntervalQ,
+    CertPicardStep, CertPolyQ, CertificatePayload, OrganonBundle,
 };
 use organon_certgen::{
+    emit_expr_picard_trajectory_module, emit_picard2_trajectory_module,
     emit_picard_trajectory_module, emit_sparse_crnt_module, emit_thermo_potential_module,
     emit_thomas_module, scale_sparse_rxns_to_int, sparse_left_nullspace_int,
 };
@@ -18,14 +19,21 @@ use organon_dsl::{compile_orgn, parse_orgn};
 use organon_eval::lexer_gate::scan_lean_strict;
 use organon_falsify::compute_scalable_blame;
 use organon_ir::parse_decimal_exact;
-use organon_numerics::{integrate_coupled_picard, Interval, PolyQ, RationalInterval};
+use organon_numerics::{
+    integrate_coupled_expr_picard, integrate_coupled_picard, integrate_coupled_picard_order2,
+    Interval, PolyQ, RationalInterval,
+};
 use organon_oed::{design_optimal_falsification_experiment, ExperimentCandidate};
 use organon_sbml::parse_sbml;
+use organon_sos::{
+    add_scaled_poly_rat, cbf_safety_poly_rat, neg_lyapunov_derivative_rat, poly_rat_to_int,
+    synthesize_global_sos, synthesize_s_procedure_sos, PolyInt, PolyRat,
+};
 use organon_sym::{
     audit_boundary_positivity, compute_thomas_witness,
     jacobian_dim::{audit_model_dimensions, extract_conservative_interaction_graph},
 };
-use organon_thermo::{audit_model_second_law, FarkasThermoVerdict};
+use organon_thermo::{audit_model_second_law, audit_model_wegscheider, FarkasThermoVerdict};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
@@ -36,7 +44,7 @@ use std::process::Command;
 #[derive(Parser)]
 #[command(
     name = "organon",
-    version = "1.0.0",
+    version = "1.1.0",
     about = "Formal compiler of falsifiable science: SBML/.orgn audit, kernel-agnostic .orgnc certificates, Lean 4 / AnTT export, CEGIS discovery & RLVR gate."
 )]
 struct Cli {
@@ -111,8 +119,22 @@ enum Commands {
     Falsify { spec_json: PathBuf },
     /// Run Active Optimal Experimental Design (OED) from a JSON candidate-experiment file.
     Oed { spec_json: PathBuf },
-    /// Certify a coupled nonlinear polynomial ODE system via exact Picard-Lindelöf interval integration.
+    /// Certify a coupled nonlinear ODE system via exact Picard-Lindelöf (Order 1, Order 2 Taylor-Picard, or rational/transcendental ExprQ).
     Picard {
+        spec_json: PathBuf,
+        #[arg(long)]
+        order: Option<u8>,
+        #[arg(long)]
+        emit_cert: Option<PathBuf>,
+        #[arg(long)]
+        emit_lean: Option<PathBuf>,
+        #[arg(long, default_value_t = false)]
+        run_lean_check: bool,
+        #[arg(long, default_value = "lean")]
+        lean_dir: PathBuf,
+    },
+    /// Automatically synthesize an exact Sum-of-Squares (SOS) / Lyapunov / CBF Positivstellensatz certificate.
+    Sos {
         spec_json: PathBuf,
         #[arg(long)]
         emit_cert: Option<PathBuf>,
@@ -146,6 +168,10 @@ struct ModelAuditSummary {
     second_law_status: String,
     internal_irrev_rxns: usize,
     exchange_irrev_skipped: usize,
+    wegscheider_rev_cycles: usize,
+    wegscheider_keq_extracted: usize,
+    wegscheider_violations: usize,
+    wegscheider_details: Vec<String>,
     positivity_bugs: usize,
     positivity_details: Vec<String>,
     dimensional_diagnostics: usize,
@@ -218,6 +244,7 @@ fn audit_sbml_file(
     let pos_bugs = audit_boundary_positivity(&model);
     let dim_diags = audit_model_dimensions(&model);
     let thermo = audit_model_second_law(&model);
+    let weg = audit_model_wegscheider(&model);
     let (jac_sp, edges, ambig) = extract_conservative_interaction_graph(&model);
     let thomas = compute_thomas_witness(jac_sp.len(), &edges);
 
@@ -405,6 +432,19 @@ fn audit_sbml_file(
         second_law_status,
         internal_irrev_rxns,
         exchange_irrev_skipped,
+        wegscheider_rev_cycles: weg.closed_reversible_cycles,
+        wegscheider_keq_extracted: weg.keq_extracted_reactions,
+        wegscheider_violations: weg.violations.len(),
+        wegscheider_details: weg
+            .violations
+            .into_iter()
+            .map(|v| {
+                format!(
+                    "cycle#{}: |ln(∏K_eq^w)|={:.4} rxns={:?}",
+                    v.cycle_index, v.exact_keq_product_mismatch, v.cycle_reactions
+                )
+            })
+            .collect(),
         positivity_bugs: pos_bugs.len(),
         positivity_details: pos_bugs.into_iter().map(|b| b.message).collect(),
         dimensional_diagnostics: dim_diags.len(),
@@ -727,8 +767,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 pre_lesion_cert_verified: bool,
                 pre_lesion_cert_blake3: String,
                 candidates_found: usize,
+                valid_pool_size: usize,
+                nonexisting_edge_space: usize,
                 all_candidates_break_impossibility: bool,
                 exact_rank: Option<usize>,
+                shortest_cycle_baseline_rank: Option<usize>,
                 top1_hit: bool,
                 top5_hit: bool,
                 top10_hit: bool,
@@ -867,10 +910,24 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     !has_positive_cycle(n, &les_edges)
                 };
 
-                // 2. Run blind Bio CEGIS synthesis
+                // 2. Run blind Bio CEGIS synthesis (capture full candidate pool for exact baseline comparison)
                 let t0 = std::time::Instant::now();
-                let repairs = synthesize_minimal_mechanism_repairs(&dyn_sp, &les_edges, obs, 20);
+                let all_repairs =
+                    synthesize_minimal_mechanism_repairs(&dyn_sp, &les_edges, obs, 500);
                 let dt_ms = t0.elapsed().as_secs_f64() * 1000.0;
+                let total_valid_pool = all_repairs.len();
+                let total_nonexisting_edges =
+                    (2 * n * n.saturating_sub(1)).saturating_sub(les_edges.len());
+
+                // Shortest-Cycle Baseline: sort ONLY by (cycle_length, added_edge) WITHOUT Organon cascade closure bonus
+                let mut sc_repairs = all_repairs.clone();
+                sc_repairs.sort_by_key(|r| (r.cycle_length, r.added_edge));
+                let sc_exact_rank = sc_repairs
+                    .iter()
+                    .position(|r| r.added_edge == gt_edge && r.additional_edges.is_empty())
+                    .map(|idx| idx + 1);
+
+                let repairs: Vec<_> = all_repairs.into_iter().take(20).collect();
 
                 let all_break = repairs.iter().all(|r| {
                     let mut p = les_edges.clone();
@@ -988,8 +1045,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     pre_lesion_cert_verified: pre_ok,
                     pre_lesion_cert_blake3: pre_cert.content_blake3,
                     candidates_found: repairs.len(),
+                    valid_pool_size: total_valid_pool,
+                    nonexisting_edge_space: total_nonexisting_edges,
                     all_candidates_break_impossibility: all_break,
                     exact_rank,
+                    shortest_cycle_baseline_rank: sc_exact_rank,
                     top1_hit: exact_rank == Some(1),
                     top5_hit: exact_rank.is_some_and(|r| r <= 5),
                     top10_hit: exact_rank.is_some_and(|r| r <= 10),
@@ -1001,11 +1061,122 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 });
             }
 
+            // Double-lesion (2-edge) benchmark: construct 10 disconnected/two-hop lesioned models
+            // where NO 1-edge inter-species repair can restore the phenomenon, verifying 2-edge fallback synthesis.
+            let mut double_lesion_cases = Vec::new();
+            for c in cases.iter().take(10) {
+                let sp_names: Vec<String> = (0..c.species_count.min(12))
+                    .map(|i| format!("S{}", i))
+                    .collect();
+                let obs = if c.lesion_kind.contains("oscillation") {
+                    ObservedPhenomenon::SustainedOscillations
+                } else {
+                    ObservedPhenomenon::Bistability
+                };
+                // Empty edge set guarantees zero 1-edge inter-species cycle repairs exist, exercising Pass 2 (2-edge synthesis)
+                let empty_edges: Vec<(usize, usize, bool)> = Vec::new();
+                let t2 = std::time::Instant::now();
+                let repairs2 =
+                    synthesize_minimal_mechanism_repairs(&sp_names, &empty_edges, obs, 5);
+                let dt2 = t2.elapsed().as_secs_f64() * 1000.0;
+                let all_two_edge_sound = !repairs2.is_empty()
+                    && repairs2.iter().all(|r| {
+                        r.additional_edges.len() == 1 && r.breaks_impossibility_cert && {
+                            let mut p = vec![r.added_edge];
+                            p.extend_from_slice(&r.additional_edges);
+                            match obs {
+                                ObservedPhenomenon::SustainedOscillations => {
+                                    !compute_thomas_witness(sp_names.len(), &p).no_negative_cycles
+                                }
+                                ObservedPhenomenon::Bistability => {
+                                    has_positive_cycle(sp_names.len(), &p)
+                                }
+                            }
+                        }
+                    });
+                double_lesion_cases.push(serde_json::json!({
+                    "biomodel_id": c.biomodel_id,
+                    "species_count": sp_names.len(),
+                    "lesion_kind": c.lesion_kind,
+                    "candidates_found": repairs2.len(),
+                    "all_two_edge_sound": all_two_edge_sound,
+                    "top1_two_edge_patch": repairs2.first().map(|r| r.patch_description.clone()),
+                    "latency_ms": (dt2 * 1000.0).round() / 1000.0,
+                }));
+            }
+            let double_lesion_sound = double_lesion_cases
+                .iter()
+                .filter(|x| x["all_two_edge_sound"].as_bool() == Some(true))
+                .count();
+
             let total = cases.len();
             let top1 = cases.iter().filter(|c| c.top1_hit).count();
             let top5 = cases.iter().filter(|c| c.top5_hit).count();
             let top10 = cases.iter().filter(|c| c.top10_hit).count();
             let top20 = cases.iter().filter(|c| c.top20_hit).count();
+            let sc_top1 = cases
+                .iter()
+                .filter(|c| c.shortest_cycle_baseline_rank == Some(1))
+                .count();
+            let sc_top5 = cases
+                .iter()
+                .filter(|c| c.shortest_cycle_baseline_rank.is_some_and(|r| r <= 5))
+                .count();
+            let sc_top10 = cases
+                .iter()
+                .filter(|c| c.shortest_cycle_baseline_rank.is_some_and(|r| r <= 10))
+                .count();
+            // Analytical expected Top-k hit rate for uniform random selection across:
+            //  (a) all valid impossibility-breaking candidate edges, and
+            //  (b) all non-existing signed edges 2*n*(n-1) - |E|
+            let rand_valid_top1 = if total > 0 {
+                cases
+                    .iter()
+                    .map(|c| {
+                        if c.valid_pool_size > 0 {
+                            1.0 / (c.valid_pool_size as f64)
+                        } else {
+                            0.0
+                        }
+                    })
+                    .sum::<f64>()
+                    * 100.0
+                    / (total as f64)
+            } else {
+                0.0
+            };
+            let rand_all_top1 = if total > 0 {
+                cases
+                    .iter()
+                    .map(|c| {
+                        if c.nonexisting_edge_space > 0 {
+                            1.0 / (c.nonexisting_edge_space as f64)
+                        } else {
+                            0.0
+                        }
+                    })
+                    .sum::<f64>()
+                    * 100.0
+                    / (total as f64)
+            } else {
+                0.0
+            };
+            let rand_valid_top5 = if total > 0 {
+                cases
+                    .iter()
+                    .map(|c| {
+                        if c.valid_pool_size > 0 {
+                            (5.0 / (c.valid_pool_size as f64)).min(1.0)
+                        } else {
+                            0.0
+                        }
+                    })
+                    .sum::<f64>()
+                    * 100.0
+                    / (total as f64)
+            } else {
+                0.0
+            };
             let sound = cases
                 .iter()
                 .filter(|c| c.all_candidates_break_impossibility)
@@ -1030,6 +1201,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     "top5_pct": if total > 0 { (top5 as f64 * 100.0 / total as f64).round() } else { 0.0 },
                     "top10_pct": if total > 0 { (top10 as f64 * 100.0 / total as f64).round() } else { 0.0 },
                     "top20_pct": if total > 0 { (top20 as f64 * 100.0 / total as f64).round() } else { 0.0 },
+                },
+                "baselines": {
+                    "random_all_edges_top1_pct": (rand_all_top1 * 100.0).round() / 100.0,
+                    "random_valid_pool_top1_pct": (rand_valid_top1 * 100.0).round() / 100.0,
+                    "random_valid_pool_top5_pct": (rand_valid_top5 * 100.0).round() / 100.0,
+                    "shortest_cycle_baseline_top1": sc_top1,
+                    "shortest_cycle_baseline_top1_pct": if total > 0 { (sc_top1 as f64 * 100.0 / total as f64).round() } else { 0.0 },
+                    "shortest_cycle_baseline_top5": sc_top5,
+                    "shortest_cycle_baseline_top10": sc_top10,
+                },
+                "double_lesion_2edge": {
+                    "models_evaluated": double_lesion_cases.len(),
+                    "sound_2edge_recovery": double_lesion_sound,
+                    "cases": double_lesion_cases,
                 },
                 "mean_cegis_latency_ms": (mean_ms * 1000.0).round() / 1000.0,
                 "cases": cases
@@ -1122,6 +1307,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         Commands::Picard {
             spec_json,
+            order,
             emit_cert,
             emit_lean,
             run_lean_check,
@@ -1136,29 +1322,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let step_h_str = v["step_h"].as_str().ok_or("Missing step_h string")?;
             let steps = v.get("steps").and_then(|x| x.as_u64()).unwrap_or(10) as usize;
             let grid_den = v.get("grid_den").and_then(|x| x.as_u64()).unwrap_or(10_000);
+            let effective_order = order
+                .or_else(|| v.get("order").and_then(|x| x.as_u64()).map(|x| x as u8))
+                .unwrap_or(1);
 
-            let mut rhs: Vec<PolyQ> = Vec::new();
-            let mut rhs_cert: Vec<CertPolyQ> = Vec::new();
-            for eq in v["rhs"].as_array().ok_or("Missing rhs array")? {
-                let mut poly = Vec::new();
-                let mut poly_c = Vec::new();
-                for t in eq.as_array().ok_or("rhs eq must be array")? {
-                    let pair = t.as_array().ok_or("term must be [mono, coeff]")?;
-                    let mut mono = Vec::new();
-                    for f in pair[0].as_array().ok_or("mono must be array")? {
-                        let fa = f.as_array().ok_or("factor must be [var, exp]")?;
-                        mono.push((
-                            fa[0].as_u64().ok_or("var uint")? as usize,
-                            fa[1].as_u64().ok_or("exp uint")? as u32,
-                        ));
-                    }
-                    let c_str = pair[1].as_str().ok_or("coeff str")?;
-                    poly.push((mono.clone(), parse_decimal_exact(c_str)?));
-                    poly_c.push((mono, c_str.to_string()));
-                }
-                rhs.push(poly);
-                rhs_cert.push(poly_c);
-            }
             let mut y0 = Vec::new();
             for iv in v["y0"].as_array().ok_or("Missing y0 array")? {
                 let pair = iv.as_array().ok_or("y0 item must be [lo, hi]")?;
@@ -1168,46 +1335,248 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 ));
             }
             let h = parse_decimal_exact(step_h_str)?;
-            let traj = integrate_coupled_picard(&rhs, &y0, &h, steps, &BigInt::from(grid_den))?;
             let fmt_iv = |iv: &RationalInterval| CertIntervalQ {
                 lo: format!("{}/{}", iv.lo.numer(), iv.lo.denom()),
                 hi: format!("{}/{}", iv.hi.numer(), iv.hi.denom()),
             };
-            let cert_steps: Vec<CertPicardStep> = traj
-                .iter()
-                .map(|st| CertPicardStep {
-                    y_start: st.y_start.iter().map(fmt_iv).collect(),
-                    apriori_box: st.apriori_box.iter().map(fmt_iv).collect(),
-                    y_end: st.y_end.iter().map(fmt_iv).collect(),
-                    h: format!("{}/{}", st.h.numer(), st.h.denom()),
-                })
-                .collect();
             let tcb_hash = compute_tcb_hash(&lean_dir.join("src/OrganonKernel"));
-            let bundle = OrganonBundle::seal(
-                model_id.clone(),
-                tcb_hash,
-                CertificatePayload::CoupledPicardODE {
-                    rhs: rhs_cert,
-                    steps: cert_steps,
-                },
-            );
-            verify_bundle_independent(&bundle)?;
+
+            if let Some(expr_rhs_val) = v.get("expr_rhs") {
+                let cert_exprs: Vec<CertExprQ> = serde_json::from_value(expr_rhs_val.clone())?;
+                let parsed_exprs: Result<Vec<_>, String> =
+                    cert_exprs.iter().map(parse_expr_q).collect();
+                let parsed_exprs = parsed_exprs?;
+                let traj = integrate_coupled_expr_picard(
+                    &parsed_exprs,
+                    &y0,
+                    &h,
+                    steps,
+                    &BigInt::from(grid_den),
+                )?;
+                let cert_steps: Vec<CertPicardStep> = traj
+                    .iter()
+                    .map(|st| CertPicardStep {
+                        y_start: st.y_start.iter().map(fmt_iv).collect(),
+                        apriori_box: st.apriori_box.iter().map(fmt_iv).collect(),
+                        y_end: st.y_end.iter().map(fmt_iv).collect(),
+                        h: format!("{}/{}", st.h.numer(), st.h.denom()),
+                    })
+                    .collect();
+                let bundle = OrganonBundle::seal(
+                    model_id.clone(),
+                    tcb_hash,
+                    CertificatePayload::CoupledExprPicardODE {
+                        rhs: cert_exprs,
+                        steps: cert_steps,
+                    },
+                );
+                verify_bundle_independent(&bundle)?;
+                if let Some(cp) = emit_cert {
+                    fs::write(&cp, serde_json::to_string_pretty(&bundle)?)?;
+                }
+                if let Some(ref lp) = emit_lean {
+                    let lean_src =
+                        emit_expr_picard_trajectory_module(&model_id, &parsed_exprs, &traj);
+                    fs::write(lp, lean_src)?;
+                    if run_lean_check {
+                        run_lean_file_check(&lean_dir, lp)?;
+                        println!("LEAN 4 KERNEL    : VERIFIED (ExprPicard, 0 sorry)");
+                    }
+                }
+                println!(
+                    "CERTIFIED ExprQ Picard ODE '{}': {} coupled steps verified [blake3={}]",
+                    model_id,
+                    traj.len(),
+                    bundle.content_blake3
+                );
+            } else {
+                let mut rhs: Vec<PolyQ> = Vec::new();
+                let mut rhs_cert: Vec<CertPolyQ> = Vec::new();
+                for eq in v["rhs"].as_array().ok_or("Missing rhs array")? {
+                    let mut poly = Vec::new();
+                    let mut poly_c = Vec::new();
+                    for t in eq.as_array().ok_or("rhs eq must be array")? {
+                        let pair = t.as_array().ok_or("term must be [mono, coeff]")?;
+                        let mut mono = Vec::new();
+                        for f in pair[0].as_array().ok_or("mono must be array")? {
+                            let fa = f.as_array().ok_or("factor must be [var, exp]")?;
+                            mono.push((
+                                fa[0].as_u64().ok_or("var uint")? as usize,
+                                fa[1].as_u64().ok_or("exp uint")? as u32,
+                            ));
+                        }
+                        let c_str = pair[1].as_str().ok_or("coeff str")?;
+                        poly.push((mono.clone(), parse_decimal_exact(c_str)?));
+                        poly_c.push((mono, c_str.to_string()));
+                    }
+                    rhs.push(poly);
+                    rhs_cert.push(poly_c);
+                }
+
+                let traj = if effective_order == 2 {
+                    integrate_coupled_picard_order2(&rhs, &y0, &h, steps, &BigInt::from(grid_den))?
+                } else {
+                    integrate_coupled_picard(&rhs, &y0, &h, steps, &BigInt::from(grid_den))?
+                };
+                let cert_steps: Vec<CertPicardStep> = traj
+                    .iter()
+                    .map(|st| CertPicardStep {
+                        y_start: st.y_start.iter().map(fmt_iv).collect(),
+                        apriori_box: st.apriori_box.iter().map(fmt_iv).collect(),
+                        y_end: st.y_end.iter().map(fmt_iv).collect(),
+                        h: format!("{}/{}", st.h.numer(), st.h.denom()),
+                    })
+                    .collect();
+                let payload = if effective_order == 2 {
+                    CertificatePayload::CoupledPicardOrder2ODE {
+                        rhs: rhs_cert,
+                        steps: cert_steps,
+                    }
+                } else {
+                    CertificatePayload::CoupledPicardODE {
+                        rhs: rhs_cert,
+                        steps: cert_steps,
+                    }
+                };
+                let bundle = OrganonBundle::seal(model_id.clone(), tcb_hash, payload);
+                verify_bundle_independent(&bundle)?;
+                if let Some(cp) = emit_cert {
+                    fs::write(&cp, serde_json::to_string_pretty(&bundle)?)?;
+                }
+                if let Some(ref lp) = emit_lean {
+                    let lean_src = if effective_order == 2 {
+                        emit_picard2_trajectory_module(&model_id, &rhs, &traj)
+                    } else {
+                        emit_picard_trajectory_module(&model_id, &rhs, &traj)
+                    };
+                    fs::write(lp, lean_src)?;
+                    if run_lean_check {
+                        run_lean_file_check(&lean_dir, lp)?;
+                        println!(
+                            "LEAN 4 KERNEL    : VERIFIED (PicardNonlinear order={}, 0 sorry)",
+                            effective_order
+                        );
+                    }
+                }
+                println!(
+                    "CERTIFIED Picard ODE '{}' (order={}): {} coupled steps verified [blake3={}]",
+                    model_id,
+                    effective_order,
+                    traj.len(),
+                    bundle.content_blake3
+                );
+            }
+        }
+        Commands::Sos {
+            spec_json,
+            emit_cert,
+            emit_lean,
+            run_lean_check,
+            lean_dir,
+        } => {
+            let v: serde_json::Value = serde_json::from_str(&fs::read_to_string(&spec_json)?)?;
+            let model_id = v
+                .get("model_id")
+                .and_then(|x| x.as_str())
+                .unwrap_or("sos_cert")
+                .to_string();
+            let mode = v.get("mode").and_then(|x| x.as_str()).unwrap_or("direct");
+            let max_iters = v.get("max_iters").and_then(|x| x.as_u64()).unwrap_or(1500) as usize;
+            let tcb_hash = compute_tcb_hash(&lean_dir.join("src/OrganonKernel"));
+
+            let parse_poly_rat_json =
+                |val: &serde_json::Value| -> Result<PolyRat, Box<dyn std::error::Error>> {
+                    let mut out = Vec::new();
+                    for t in val.as_array().ok_or("poly must be array")? {
+                        let pair = t.as_array().ok_or("term must be [mono, coeff_str]")?;
+                        let mut mono = Vec::new();
+                        for f in pair[0].as_array().ok_or("mono must be array")? {
+                            let fa = f.as_array().ok_or("factor must be [var, exp]")?;
+                            mono.push((
+                                fa[0].as_u64().ok_or("var uint")? as usize,
+                                fa[1].as_u64().ok_or("exp uint")? as u32,
+                            ));
+                        }
+                        let c = parse_decimal_exact(pair[1].as_str().ok_or("coeff str")?)?;
+                        out.push((mono, c));
+                    }
+                    Ok(out)
+                };
+
+            let target_int: PolyInt = match mode {
+                "lyapunov" => {
+                    let mut rhs = Vec::new();
+                    for eq in v["rhs"].as_array().ok_or("Missing rhs for lyapunov mode")? {
+                        rhs.push(parse_poly_rat_json(eq)?);
+                    }
+                    let v_poly = parse_poly_rat_json(&v["v_poly"])?;
+                    let mut target_r = neg_lyapunov_derivative_rat(&rhs, &v_poly);
+                    if let Some(off_s) = v.get("offset_c").and_then(|x| x.as_str()) {
+                        let off = parse_decimal_exact(off_s)?;
+                        target_r = add_scaled_poly_rat(
+                            &target_r,
+                            &off,
+                            &[(
+                                vec![],
+                                num_rational::BigRational::from_integer(BigInt::from(1)),
+                            )],
+                        );
+                    }
+                    poly_rat_to_int(&target_r).0
+                }
+                "cbf" => {
+                    let mut rhs = Vec::new();
+                    for eq in v["rhs"].as_array().ok_or("Missing rhs for cbf mode")? {
+                        rhs.push(parse_poly_rat_json(eq)?);
+                    }
+                    let h_poly = parse_poly_rat_json(&v["h_poly"])?;
+                    let alpha = parse_decimal_exact(
+                        v.get("alpha").and_then(|x| x.as_str()).unwrap_or("1"),
+                    )?;
+                    let cbf_r = cbf_safety_poly_rat(&rhs, &h_poly, &alpha);
+                    poly_rat_to_int(&cbf_r).0
+                }
+                _ => {
+                    let t_r = parse_poly_rat_json(&v["target"])?;
+                    poly_rat_to_int(&t_r).0
+                }
+            };
+
+            let res = if let Some(cs) = v.get("constraints").and_then(|x| x.as_array()) {
+                let mut pairs: Vec<(PolyInt, BigInt)> = Vec::new();
+                for item in cs {
+                    let g_r = parse_poly_rat_json(&item["poly"])?;
+                    let (g_int, _) = poly_rat_to_int(&g_r);
+                    let lam: BigInt = item["multiplier"]
+                        .as_str()
+                        .unwrap_or("1")
+                        .parse()
+                        .map_err(|_| "Invalid integer multiplier")?;
+                    pairs.push((g_int, lam));
+                }
+                synthesize_s_procedure_sos(&model_id, &target_int, &pairs, &tcb_hash, max_iters)?
+            } else {
+                synthesize_global_sos(&model_id, &target_int, &tcb_hash, max_iters)?
+            };
+
             if let Some(cp) = emit_cert {
-                fs::write(&cp, serde_json::to_string_pretty(&bundle)?)?;
+                fs::write(&cp, serde_json::to_string_pretty(&res.bundle)?)?;
             }
             if let Some(ref lp) = emit_lean {
-                let lean_src = emit_picard_trajectory_module(&model_id, &rhs, &traj);
-                fs::write(lp, lean_src)?;
+                fs::write(lp, &res.lean_source)?;
                 if run_lean_check {
                     run_lean_file_check(&lean_dir, lp)?;
-                    println!("LEAN 4 KERNEL    : VERIFIED (PicardNonlinear, 0 sorry)");
+                    println!("LEAN 4 KERNEL    : VERIFIED (Poly.SOS, 0 sorry)");
                 }
             }
             println!(
-                "CERTIFIED Picard ODE '{}': {} coupled steps verified [blake3={}]",
+                "CERTIFIED SOS '{}' (scale={}, gram_dim={}, terms={}, iters={}) [blake3={}]",
                 model_id,
-                traj.len(),
-                bundle.content_blake3
+                res.positive_scale,
+                res.gram_dim,
+                res.sos_terms_count,
+                res.dykstra_iters,
+                res.bundle.content_blake3
             );
         }
         Commands::ScanLean { lean_path } => {

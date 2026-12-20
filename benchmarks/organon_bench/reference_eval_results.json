@@ -1,0 +1,49 @@
+{
+  "benchmark": "Organon-Bench v1.0",
+  "total_tasks": 200,
+  "reference_passed": 200,
+  "reference_pass_rate_pct": 100.0,
+  "elapsed_s": 0.199,
+  "by_category": {
+    "SOS_POTENTIAL": {
+      "total": 20,
+      "passed": 20
+    },
+    "LYAPUNOV_STABILITY": {
+      "total": 20,
+      "passed": 20
+    },
+    "CONTROL_BARRIER_CBF": {
+      "total": 20,
+      "passed": 20
+    },
+    "PICARD_NONLINEAR_ODE": {
+      "total": 20,
+      "passed": 20
+    },
+    "BUCKINGHAM_PI_APPROX": {
+      "total": 20,
+      "passed": 20
+    },
+    "SPARSE_CONSERVATION": {
+      "total": 20,
+      "passed": 20
+    },
+    "SECOND_LAW_FARKAS": {
+      "total": 20,
+      "passed": 20
+    },
+    "WEGSCHEIDER_BALANCE": {
+      "total": 20,
+      "passed": 20
+    },
+    "THOMAS_IMPOSSIBILITY": {
+      "total": 20,
+      "passed": 20
+    },
+    "CEGIS_OED_DISCOVERY": {
+      "total": 20,
+      "passed": 20
+    }
+  }
+}

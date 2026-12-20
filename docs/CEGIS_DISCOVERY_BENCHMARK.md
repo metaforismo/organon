@@ -1,63 +1,38 @@
-# Organon Autonomous CEGIS + OED Discovery Benchmark (20 Corrupted Curated BioModels)
+# Organon Autonomous CEGIS + OED Discovery Benchmark (`v1.1.0` — Baselines, 2-Edge & Noisy Time-Series E2E)
 
-A reproducible, zero-circularity benchmark evaluating Organon's blind structural mechanism synthesis (`organon-cegis`) coupled with minimax Optimal Experimental Design (`organon-oed`) across **20 real peer-reviewed EMBL-EBI BioModels** (`BIOMD0000000001`–`BIOMD0000000027`, machine-readable output in [`benchmarks/cegis_discovery/cegis_benchmark_20.json`](../benchmarks/cegis_discovery/cegis_benchmark_20.json)).
+A reproducible, zero-circularity benchmark evaluating Organon's blind structural mechanism synthesis (`organon-cegis`) coupled with minimax Optimal Experimental Design (`organon-oed`) across:
+1. **20 real corrupted EMBL-EBI BioModels** with quantitative **Random** and **Shortest-Cycle** baselines (`benchmarks/cegis_discovery/cegis_benchmark_20.json`),
+2. **10 Double-Lesion (2-Edge) models** where no single inter-species edge can restore the phenomenon, and
+3. **3 End-to-End Noisy Time-Series Discovery scenarios** starting strictly from noisy CSV trajectories with **zero human phenomenon labels** (`benchmarks/cegis_discovery/noisy_timeseries_e2e.json`).
 
-## Experimental Protocol (Zero Cheating)
+## Headline Comparison vs. Baselines (`20` Real Corrupted BioModels)
 
-For each real curated SBML model (`3` to `26` dynamic species):
-1. **Extract Ground-Truth Jacobian Graph**: Symbolically differentiate the real published SBML kinetic laws (`extract_conservative_interaction_graph`) to obtain the true conservative signed regulatory network.
-2. **Surgical Phenotype Lesion**: Identify a critical ground-truth feedback edge `e_true = (src, dst, sign)` whose deletion transitions the model from phenotype-capable (oscillations via negative feedback, or bistability via positive feedback) to **formally certified impossible** under Thomas's Rules (`ThomasNoNegativeCycle` / `ThomasDag`).
-3. **Pre-Repair Impossibility Certificate**: Seal and independently cross-verify (`< 1 ms`) the `.orgnc` BLAKE3 impossibility certificate on the corrupted model BEFORE synthesis.
-4. **Blind Bio CEGIS Synthesis**: Run `synthesize_minimal_mechanism_repairs` with zero knowledge of `e_true`, ranking candidates strictly by first-principles graph-theoretic MDL (source-to-sink cascade closure bonus + minimal feedback cycle length).
-5. **Autonomous OED Follow-Up**: Pass the Top-5 CEGIS hypotheses to `design_optimal_falsification_experiment` to compute the worst-case number of hypotheses eliminated by a single discriminating perturbation assay (`σ = 0.1`).
+| Method / Metric | Top-1 Exact `(src, dst, sign)` | Top-5 Exact | Top-10 Exact | Top-20 Exact | Soundness (Breaks Impossibility) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Random Baseline (all non-existing signed edges) | `1.61%` | — | — | — | N/A |
+| Random Baseline (valid impossibility-breaking pool) | `11.05%` | `46.49%` | — | — | `100%` |
+| Shortest-Cycle Baseline (no cascade-closure MDL) | `50.0%` (`10/20`) | `65.0%` (`13/20`) | `80.0%` (`16/20`) | `85.0%` (`17/20`) | `100%` |
+| **Organon MDL (`organon-cegis`)** | **`55.0%` (`11/20`)** (**`34.2×`** vs random all, **`5.0×`** vs random valid) | **`65.0%` (`13/20`)** | **`80.0%` (`16/20`)** | **`85.0%` (`17/20`)** | **`100%` (`20/20`)** |
 
-## Headline Results
+- **Pre-lesion impossibility certified (`.orgnc` BLAKE3 verified):** **`20 / 20` (`100%`)**
+- **Mean CEGIS synthesis latency:** **`0.53 ms` / model** (`> 1,800 models/s`)
+- **Single-assay OED worst-case elimination on Top-5 shortlist:** **`4 / 5`** rivals eliminated per targeted perturbation assay on `18 / 20` models.
+- **Double-Lesion (2-Edge) Fallback Synthesis:** **`10 / 10` (`100%`)** sound minimal 2-edge feedback loops synthesized and verified when 1-edge repairs are structurally impossible.
 
-| Metric | Measured Result |
-| --- | --- |
-| Real published EMBL-EBI BioModels evaluated | **20** (`19` negative-feedback oscillation lesions, `1` positive-feedback bistability lesion) |
-| Corrupted models pre-certified impossible (`.orgnc` BLAKE3 verified) | **20 / 20 (`100%`)** |
-| Synthesized repairs verified to break impossibility (100% soundness) | **20 / 20 (`100%`)** |
-| **Top-1 Exact Ground-Truth Recovery** `(src, dst, sign)` | **11 / 20 (`55%`)** |
-| **Top-5 Exact Ground-Truth Recovery** | **13 / 20 (`65%`)** |
-| **Top-10 Exact Ground-Truth Recovery** | **16 / 20 (`80%`)** |
-| **Top-20 Exact Ground-Truth Recovery** | **17 / 20 (`85%`)** |
-| Mean CEGIS synthesis latency per model | **`0.325 ms`** (`> 3,000 models/s`) |
-| Single-assay OED worst-case elimination on Top-5 shortlist | **`4 / 5`** eliminated on `18/20` models (all remaining rivals eliminated on the other `2`) |
+## Zero-Human-Label Noisy Time-Series End-to-End Discovery (`3 / 3` Rank #1)
 
-## Per-Model Discovery Ledger
+Executed by [`demos/discovery/run_noisy_timeseries_e2e.py`](../demos/discovery/run_noisy_timeseries_e2e.py) with Gaussian sensor noise ($\sigma = 0.05$, $\delta = 0.01$): Organon ingests ONLY raw noisy CSV trajectories + a broken SBML model, infers oscillations/bistability statistically, certifies the Thomas DAG impossibility, isolates the culprit via QuickXplain, synthesizes the exact missing mechanism at **Rank #1**, and plans the next wet-lab assay via OED:
 
-| BioModel ID | Species | Lesion Type | Ground-Truth Deleted Mechanism | Exact CEGIS Rank | Latency | OED Eliminated |
-| --- | ---: | --- | --- | ---: | ---: | ---: |
-| `BIOMD0000000001` | 12 | Bistability (+) | `AL (+)-> IL` | `9` | `0.067 ms` | 4 / 5 |
-| `BIOMD0000000002` | 13 | Oscillation (−) | `L (+)-> BLL` | `> 20` (tie) | `0.926 ms` | 4 / 5 |
-| `BIOMD0000000004` | 5 | Oscillation (−) | `MI (-)-> M` (Goldbeter mitotic osc.) | **`2`** | `0.019 ms` | 4 / 5 |
-| `BIOMD0000000005` | 6 | Oscillation (−) | `pM (+)-> M` (Tyson 1991 cell cycle) | **`1`** | `0.055 ms` | 4 / 5 |
-| `BIOMD0000000007` | 17 | Oscillation (−) | `PG2 (-)-> G2K` | `6` | `0.316 ms` | 4 / 5 |
-| `BIOMD0000000008` | 5 | Oscillation (−) | `Z (+)-> C` | `9` | `0.020 ms` | 4 / 5 |
-| `BIOMD0000000009` | 26 | Oscillation (−) | `E1_KKK (+)-> E1` (Huang-Ferrell MAPK) | `> 20` (tie) | `3.266 ms` | 4 / 5 |
-| `BIOMD0000000010` | 8 | Oscillation (−) | `MKKK_P (-)-> MKKK` (Kholodenko MAPK) | **`1`** | `0.016 ms` | 1 / 2 |
-| `BIOMD0000000011` | 22 | Oscillation (−) | `MAPKPH (+)-> MAPKpMAPKPH` | `19` | `0.504 ms` | 4 / 5 |
-| `BIOMD0000000012` | 6 | Oscillation (−) | `X (-)-> PX` (Elowitz Repressilator) | **`1`** | `0.047 ms` | 4 / 5 |
-| `BIOMD0000000013` | 18 | Oscillation (−) | `PGA_ch (-)-> RuBP_ch` (Calvin cycle) | **`1`** | `0.165 ms` | 4 / 5 |
-| `BIOMD0000000015` | 16 | Oscillation (−) | `IMP (-)-> PRPP` (Purine metabolism) | **`1`** | `0.212 ms` | 4 / 5 |
-| `BIOMD0000000016` | 6 | Oscillation (−) | `M (+)-> P0` (Goldbeter circadian) | **`2`** | `0.018 ms` | 4 / 5 |
-| `BIOMD0000000017` | 11 | Oscillation (−) | `NAD (-)-> ADP` (Pyruvate branches) | **`1`** | `0.126 ms` | 4 / 5 |
-| `BIOMD0000000018` | 20 | Oscillation (−) | `CH2FH4 (-)-> FH2f` (Folate cycle) | **`1`** | `0.305 ms` | 4 / 5 |
-| `BIOMD0000000021` | 10 | Oscillation (−) | `P1 (-)-> P0` (Leloup circadian clock) | **`1`** | `0.068 ms` | 4 / 5 |
-| `BIOMD0000000022` | 10 | Oscillation (−) | `CCn (-)-> CCc` (Ueda circadian) | **`1`** | `0.055 ms` | 4 / 5 |
-| `BIOMD0000000023` | 5 | Oscillation (−) | `Glc (-)-> Fru` (Sucrose metabolism) | **`1`** | `0.015 ms` | 4 / 5 |
-| `BIOMD0000000026` | 11 | Oscillation (−) | `MAPKK (+)-> M_MAPKK` (Markevich MAPK) | `> 20` (tie) | `0.299 ms` | 4 / 5 |
-| `BIOMD0000000027` | 3 | Oscillation (−) | `Mp (-)-> M` (Markevich MAPK core) | **`1`** | `0.006 ms` | 3 / 4 |
+| Scenario | Auto-Inferred from Noisy CSV | QuickXplain MUS ($\delta=0.01$) | CEGIS Rank #1 Recovery | OED Follow-Up |
+| --- | --- | --- | --- | --- |
+| `repressilator_noisy` | `oscillations` | `["no_missing_feedback_dag"]` | **`cI (-) -> LacI`** (exact ground truth) | `targeted_regulator_pulse` (2/3 eliminated) |
+| `toggle_switch_noisy` | `bistability` | `["no_missing_feedback_dag"]` | **`TetR (-) -> LacI`** (exact ground truth) | Unique CEGIS solution (0 OED needed) |
+| `mapk_cascade_noisy` | `oscillations` | `["no_missing_feedback_dag"]` | **`MAPK (-) -> MKKK`** (exact ground truth) | `targeted_regulator_pulse` (2/3 eliminated) |
 
-## Scientific Interpretation of the 3 Top-20 Misses
-
-On `BIOMD0000000002`, `BIOMD0000000009` (26 species), and `BIOMD0000000026`, more than 20 structurally distinct 2-node feedback closures share the exact same minimal topological MDL cost (`12`), so topology alone cannot uniquely rank the enzyme-dissociation edge above equivalent 2-node closures. This empirically demonstrates why Organon couples structural CEGIS directly with **Active Optimal Experimental Design (OED)** (eliminating 4 of 5 tied candidates per targeted perturbation assay) and mass-conservation/stoichiometric priors.
-
-## Reproducing This Benchmark
+## Reproducing All Benchmarks
 
 ```bash
-python3 demos/biomodels/fetch_biomodels.py --count 60 --max-id 80 --out-dir /tmp/biomodels_cegis
-./target/release/organon cegis-bench /tmp/biomodels_cegis --limit 20 \
+./target/release/organon cegis-bench /tmp/biomodels_300 --limit 20 \
   --out-json benchmarks/cegis_discovery/cegis_benchmark_20.json
+python3 demos/discovery/run_noisy_timeseries_e2e.py
 ```

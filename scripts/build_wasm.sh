@@ -10,5 +10,5 @@ elif command -v wasm-pack >/dev/null 2>&1; then
   wasm-pack build crates/organon-wasm --release --target web --out-dir ../../web/pkg
 else
   echo "Compiled target/wasm32-unknown-unknown/release/organon_wasm.wasm cleanly."
-  echo "Install wasm-bindgen-cli (`cargo install wasm-bindgen-cli`) or wasm-pack to emit JS glue in web/pkg/."
+  echo 'Install wasm-bindgen-cli (`cargo install wasm-bindgen-cli`) or wasm-pack to emit JS glue in web/pkg/.'
 fi

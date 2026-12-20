@@ -13,19 +13,13 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install elan (Lean 4)
         run: curl https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -sSf | sh -s -- -y
-      - name: Build zero-dependency OrganonKernel, Demos, Audit & Daemon
-        working-directory: lean
+      - name: Build zero-dependency OrganonKernel, Demos, Audit, Daemon & Bridge
         run: |
           export PATH="$HOME/.elan/bin:$PATH"
           START=$(date +%s)
-          lake build OrganonKernel OrganonDemos organon-audit-bin organon-daemon
+          ./scripts/build_lean.sh
           ELAPSED=$(( $(date +%s) - START ))
-          echo "OrganonKernel + tools build time: ${ELAPSED}s"
-      - name: Build optional lean-bridge
-        working-directory: lean-bridge
-        run: |
-          export PATH="$HOME/.elan/bin:$PATH"
-          lake build OrganonBridge
+          echo "OrganonKernel + tools + bridge build time: ${ELAPSED}s"
       - name: Enforce zero forbidden tokens inside OrganonKernel
         run: |
           if grep -rnE '\b(sorry|admit|native_decide|Float|unsafe|partial|extern|implemented_by)\b' lean/src/OrganonKernel.lean lean/src/OrganonKernel/; then
@@ -36,7 +30,7 @@ jobs:
         run: find lean/src/OrganonKernel -type f -name '*.lean' | sort | xargs sha256sum | sha256sum
 
   rust-and-redteam:
-    name: Rust Workspace, Clippy, 27/27 Red-Team & WASM
+    name: Rust 16-Crate Workspace, Clippy, 36/36 Red-Team & WASM
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -48,15 +42,17 @@ jobs:
         run: |
           cargo fmt --all -- --check
           cargo clippy --workspace --all-targets -- -D warnings
-      - name: Workspace Unit & Integration Tests
-        run: cargo test --workspace
+      - name: Workspace Unit & Integration Tests (excluding live Lean daemon tests)
+        run: cargo test --workspace -- --skip layer2_organon_daemon --skip chaos_live_daemon_kill
       - name: Verify 100% Red-Team RLVR Exploit Block Rate (36/36)
         run: cargo test -p organon-eval --test redteam -- --nocapture
+      - name: Verify 5,000-Case Adversarial Fuzzing & DoS Bomb Guards
+        run: cargo test -p organon-eval --test rlvr_chaos -- --skip chaos_live_daemon_kill --nocapture
       - name: Verify Release WASM Browser Target
         run: cargo build --release -p organon-wasm --target wasm32-unknown-unknown
 
   e2e-demos-and-sdk:
-    name: End-to-End BioModels, Physics, Discovery & Python SDK
+    name: E2E BioModels, SOS+Picard, Organon-Bench, Chaos, Mutation & Python SDK
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -66,29 +62,35 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Build Lean TCB + Rust binaries
+      - name: Build Lean TCB + Rust Release Binaries
         run: |
           export PATH="$HOME/.elan/bin:$PATH"
-          (cd lean && lake build OrganonKernel OrganonDemos organon-audit-bin organon-daemon)
-          cargo build --bins
-      - name: Run Demo 1 (20 real curated BioModels + Lean 4 kernel cross-check)
+          ./scripts/build_lean.sh
+          cargo build --release --bins
+      - name: Run Layer-2 Defense-in-Depth (7/7) & Live Daemon Chaos/Soak/Auto-Respawn
+        run: |
+          export PATH="$HOME/.elan/bin:$PATH"
+          cargo test -p organon-eval --test daemon_defense_in_depth -- --nocapture
+          cargo test -p organon-eval --test rlvr_chaos -- --nocapture
+      - name: Run Demo 1 (20 Curated BioModels + Lean 4 Kernel Cross-Check)
         run: |
           export PATH="$HOME/.elan/bin:$PATH"
           python3 demos/biomodels/audit_biomodels.py
-      - name: Run Demo 2 (.orgn Physics compile + Lean 4 + .orgnc + AnTT export)
+      - name: Run Demo 2 (.orgn Physics + Lean 4 + .orgnc + AnTT Export)
         run: |
           export PATH="$HOME/.elan/bin:$PATH"
-          ./target/debug/organon compile demos/physics/biophysics_diffusion.orgn \
+          ./target/release/organon compile demos/physics/biophysics_diffusion.orgn \
             --emit-cert /tmp/biophys.orgnc \
             --emit-lean-dir /tmp/biophys_lean \
             --run-lean-check \
             --lean-dir lean
-          ./target/debug/organon verify-cert /tmp/biophys.orgnc
-          ./target/debug/organon export-antt /tmp/biophys.orgnc > /tmp/biophys.antt
-      - name: Run Demo 3 (Autonomous Discovery + Live RLVR), Layer-2 Defense-in-Depth (7/7), Mutation Audit (18/18) & organon_gym SDK Tests
+          ./target/release/organon verify-cert /tmp/biophys.orgnc
+          ./target/release/organon export-antt /tmp/biophys.orgnc > /tmp/biophys.antt
+      - name: Run Discovery, Noisy Time-Series E2E, Organon-Bench v1.0 (200/200), organon_gym SDK & 24/24 Rattle Mutation Audit
         run: |
           export PATH="$HOME/.elan/bin:$PATH"
-          cargo test -p organon-eval --test daemon_defense_in_depth -- --nocapture
           python3 demos/discovery/run_discovery_demo.py
+          python3 demos/discovery/run_noisy_timeseries_e2e.py
+          python3 scripts/eval_organon_bench.py
           PYTHONPATH=python/organon_gym python3 python/organon_gym/tests/test_organon_gym.py
           python3 scripts/mutation_audit.py

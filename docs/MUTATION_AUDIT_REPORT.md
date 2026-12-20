@@ -1,10 +1,10 @@
-# Organon Mutation & Contract-Strength Audit (`v1.0.0`)
+# Organon Mutation & Contract-Strength Audit (`v1.1.0`)
 
-Following the *"Break-to-Prove"* contract verification discipline ("a contract can be too weak and still prove; deliberately break the implementation one bug at a time and verify the build and tests refuse every mutation"), we execute an automated **18-mutant bug-injection campaign** (`scripts/mutation_audit.py`) spanning the Lean 4 `OrganonKernel` TCB, Layer-2 `OrganonDaemon`, and core Rust verification crates.
+Following the *"Break-to-Prove"* contract verification discipline ("a contract can be too weak and still prove; deliberately break the implementation one bug at a time and verify the build and tests refuse every mutation"), we execute an automated **24-mutant bug-injection campaign** (`scripts/mutation_audit.py`) spanning the Lean 4 `OrganonKernel` TCB, Layer-2 `OrganonDaemon`, automatic SOS synthesizer, Order-2 Taylor-Picard / rational ODE engine, Wegscheider auditor, and all core Rust verification crates.
 
-## Real Contract & Test Gaps Discovered and Closed
+## Real Contract & Test Gaps Discovered and Closed (8 Total)
 
-Across two deliberate mutation campaigns, **6 real gaps** initially survived and were immediately closed with targeted contracts/tests before reaching a **`18 / 18` (`100.0%`) kill rate (`0` survivors)**:
+Across three deliberate mutation campaigns, **8 real gaps** initially survived and were immediately closed with targeted contracts/tests before reaching a **`24 / 24` (`100.0%`) kill rate (`0` survivors)**:
 
 1. **`M06` (`organon-thermo`)**: Removing the open-system exchange reaction partition (`∅ -> X`, `X -> ∅`) survived because existing tests only covered closed networks. **Fix:** added `open_system_exchange_reactions_do_not_trigger_false_perpetual_motion`.
 2. **`M07` (`organon-certgen`)**: Dropping right-subtree recursion in `emit_balanced_nat_bst` survived because no test verified every emitted key/value pair. **Fix:** added `balanced_nat_bst_preserves_every_left_and_right_subtree_entry` across 15 nodes.
@@ -12,8 +12,10 @@ Across two deliberate mutation campaigns, **6 real gaps** initially survived and
 4. **`M12` (`organon-oed`)**: Dropping sensor half-width inflation (`±σ`) in the OED interval clique sweep survived because fixture intervals were far apart. **Fix:** added knife-edge boundary test (`gap = 0.2 < 2σ = 0.3`).
 5. **`M15` (`OrganonKernel.Data.NatBST`)**: Swapping the left and right branches in `NatBST.get?` survived `lake build OrganonKernel OrganonDemos` because no in-kernel `rfl` self-check tested multi-level BST lookup. **Fix:** added `NatBST.get?_contract_check` verifying left, root, right, and absent lookups at kernel build time.
 6. **`M16` (`organon-cert`)**: Disabling the `PICARD_JUNCTION_DISCONTINUITY` check in `CoupledPicardODE` survived because no unit test attempted a teleporting multi-step Picard trajectory. **Fix:** added valid-vs-broken 2-step Picard junction tests.
+7. **`M19` (`organon-numerics`, `v1.1.0`)**: Zeroing out the Order-2 Taylor-Picard `(h^2/2) * L_f(F)` term survived because the Van der Pol test only checked width ratio `w2 * 10 < w1` (unsoundly shrinking `w2` made the ratio look even better!). **Fix:** added an independent exact Order-2 Taylor-Picard enclosure verification loop (`hull2 ⊆ apriori` and `end2 ⊆ y_end`) across every step.
+8. **`M21` (`organon-sos`, `v1.1.0`)**: Accepting a negative diagonal pivot in `exact_pivoted_ldlt` survived because `organon-cert::verify_bundle_independent` downstream still rejected negative weights, leaving `exact_pivoted_ldlt` itself without a direct indefiniteness test. **Fix:** added `exact_pivoted_ldlt_rejects_indefinite_matrix_directly`.
 
-## Complete 18-Mutant Ledger (`18 / 18` Killed = `100.0%`)
+## Complete 24-Mutant Ledger (`24 / 24` Killed = `100.0%`)
 
 | ID | Crate / Layer | Deliberately Injected Bug | First Run | Final |
 | --- | --- | --- | --- | --- |
@@ -35,6 +37,12 @@ Across two deliberate mutation campaigns, **6 real gaps** initially survived and
 | `M16` | `organon-cert` | Disable Picard ODE multi-step junction continuity check | **SURVIVED** | **KILLED** |
 | `M17` | `organon-cegis` | Drop source-to-sink cascade closure bonus in Bio CEGIS MDL | KILLED | KILLED |
 | `M18` | `OrganonDaemon` (Layer 2) | Disable parsed-AST `set_option` heartbeat bypass guard | KILLED | KILLED |
+| `M19` | `organon-numerics` | Zero out Order-2 Taylor-Picard `(h^2/2)*L_f(F)` term | **SURVIVED** | **KILLED** |
+| `M20` | `organon-numerics` | Allow interval reciprocal `inv()` when denominator contains 0 | KILLED | KILLED |
+| `M21` | `organon-sos` | Accept negative diagonal pivot in exact rational `LDL^T` | **SURVIVED** | **KILLED** |
+| `M22` | `organon-eval` | Disable `MAX_AST_DEPTH_EXCEEDED` DoS guard in `check_resource_limits` | KILLED | KILLED |
+| `M23` | `organon-thermo` | Skip Wegscheider detailed-balance tolerance threshold check | KILLED | KILLED |
+| `M24` | `OrganonKernel` (Lean 4) | Drop Order-2 endpoint inclusion check in `isCoupledStep2Cert` | KILLED | KILLED |
 
 Reproduce locally anytime:
 ```bash

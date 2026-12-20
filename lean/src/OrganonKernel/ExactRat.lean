@@ -17,6 +17,7 @@ namespace ExactRat
 
 def zero : ExactRat := ⟨0, 1, Nat.zero_lt_one⟩
 def one  : ExactRat := ⟨1, 1, Nat.zero_lt_one⟩
+def half : ExactRat := ⟨1, 2, by decide⟩
 def ofInt (z : Int) : ExactRat := ⟨z, 1, Nat.zero_lt_one⟩
 
 def add (a b : ExactRat) : ExactRat :=
@@ -359,6 +360,136 @@ theorem mul_le_zero_of_nonneg_nonpos {a b : ExactRat}
   have h := Int.mul_nonneg (by omega : 0 ≤ a.num) (by omega : 0 ≤ -b.num)
   rw [Int.mul_neg] at h
   omega
+
+theorem le_of_lt {a b : ExactRat} (h : a < b) : a ≤ b := by
+  change a.num * b.den < b.num * a.den at h
+  change a.num * b.den ≤ b.num * a.den
+  omega
+
+theorem lt_of_lt_of_le {a b c : ExactRat} (hab : a < b) (hbc : b ≤ c) : a < c := by
+  change a.num * b.den < b.num * a.den at hab
+  change b.num * c.den ≤ c.num * b.den at hbc
+  change a.num * c.den < c.num * a.den
+  have hbd : (0 : Int) < b.den := den_pos_int b
+  have hcd : (0 : Int) < c.den := den_pos_int c
+  have had : (0 : Int) < a.den := den_pos_int a
+  have h1 := Int.mul_lt_mul_of_pos_right hab hcd
+  have h2 := Int.mul_le_mul_of_nonneg_right hbc (Int.le_of_lt had)
+  have e1 : a.num * c.den * b.den = a.num * b.den * c.den := Int.mul_right_comm _ _ _
+  have e2 : b.num * a.den * c.den = b.num * c.den * a.den := Int.mul_right_comm _ _ _
+  have e3 : c.num * b.den * a.den = c.num * a.den * b.den := Int.mul_right_comm _ _ _
+  exact int_lt_of_mul_lt_mul_right hbd (by rw [e1, ← e3]; exact Int.lt_of_lt_of_le h1 (by rw [e2]; exact h2))
+
+theorem sub_le_sub {a b c d : ExactRat} (hab : a ≤ b) (hdc : d ≤ c) : a - c ≤ b - d := by
+  change a.num * b.den ≤ b.num * a.den at hab
+  change d.num * c.den ≤ c.num * d.den at hdc
+  change (a.num * c.den - c.num * a.den) * ((b.den * d.den : Nat) : Int) ≤
+         (b.num * d.den - d.num * b.den) * ((a.den * c.den : Nat) : Int)
+  simp only [Int.natCast_mul, Int.sub_mul]
+  have hcd_pos : (0 : Int) < (c.den : Int) * (d.den : Int) :=
+    Int.mul_pos (den_pos_int c) (den_pos_int d)
+  have hab_pos : (0 : Int) < (a.den : Int) * (b.den : Int) :=
+    Int.mul_pos (den_pos_int a) (den_pos_int b)
+  have h1 := Int.mul_le_mul_of_nonneg_right hab (Int.le_of_lt hcd_pos)
+  have h2 := Int.mul_le_mul_of_nonneg_right hdc (Int.le_of_lt hab_pos)
+  have e1 : a.num * c.den * (b.den * d.den) = (a.num * b.den) * (c.den * d.den) := by
+    rw [Int.mul_assoc, Int.mul_left_comm (c.den : Int), ← Int.mul_assoc]
+  have e2 : b.num * d.den * (a.den * c.den) = (b.num * a.den) * (c.den * d.den) := by
+    rw [Int.mul_assoc, Int.mul_left_comm (d.den : Int), ← Int.mul_assoc,
+        Int.mul_comm (d.den : Int) (c.den : Int)]
+  have e3 : c.num * a.den * (b.den * d.den) = (c.num * d.den) * (a.den * b.den) := by
+    rw [Int.mul_assoc, Int.mul_comm (b.den : Int) (d.den : Int),
+        Int.mul_left_comm (a.den : Int), ← Int.mul_assoc]
+  have e4 : d.num * b.den * (a.den * c.den) = (d.num * c.den) * (a.den * b.den) := by
+    rw [Int.mul_assoc, Int.mul_comm (a.den : Int) (c.den : Int),
+        Int.mul_left_comm (b.den : Int), ← Int.mul_assoc,
+        Int.mul_comm (b.den : Int) (a.den : Int)]
+  rw [e1, e2, e3, e4]
+  omega
+
+theorem le_add_of_sub_le {a b c : ExactRat} (h : a - b ≤ c) : a ≤ b + c := by
+  change (a.num * b.den - b.num * a.den) * c.den ≤ c.num * ((a.den * b.den : Nat) : Int) at h
+  change a.num * ((b.den * c.den : Nat) : Int) ≤ (b.num * c.den + c.num * b.den) * a.den
+  simp only [Int.natCast_mul, Int.sub_mul, Int.add_mul] at h ⊢
+  have e1 : a.num * (b.den * c.den) = a.num * b.den * c.den := (Int.mul_assoc _ _ _).symm
+  have e2 : b.num * c.den * a.den = b.num * a.den * c.den := Int.mul_right_comm _ _ _
+  have e3 : c.num * b.den * a.den = c.num * (a.den * b.den) := by
+    rw [Int.mul_assoc, Int.mul_comm (b.den : Int) (a.den : Int)]
+  rw [e1, e2, e3]
+  omega
+
+theorem sub_le_of_le_add {a b c : ExactRat} (h : a ≤ b + c) : a - c ≤ b := by
+  change a.num * ((b.den * c.den : Nat) : Int) ≤ (b.num * c.den + c.num * b.den) * a.den at h
+  change (a.num * c.den - c.num * a.den) * b.den ≤ b.num * ((a.den * c.den : Nat) : Int)
+  simp only [Int.natCast_mul, Int.sub_mul, Int.add_mul] at h ⊢
+  have e1 : a.num * c.den * b.den = a.num * (b.den * c.den) := by
+    rw [Int.mul_assoc, Int.mul_comm (c.den : Int) (b.den : Int)]
+  have e2 : c.num * a.den * b.den = c.num * b.den * a.den := Int.mul_right_comm _ _ _
+  have e3 : b.num * (a.den * c.den) = b.num * c.den * a.den := by
+    rw [Int.mul_comm (a.den : Int) (c.den : Int), ← Int.mul_assoc]
+  rw [e1, e2, e3]
+  omega
+
+/-- Exact absolute value on `ExactRat`. -/
+def abs (a : ExactRat) : ExactRat :=
+  if zero ≤ a then a else neg a
+
+theorem zero_le_abs (a : ExactRat) : zero ≤ abs a := by
+  unfold abs
+  by_cases h : zero ≤ a
+  · simp [h]
+  · simp only [h, ↓reduceIte]
+    change ¬ ((0 : Int) * a.den ≤ a.num * (1 : Nat)) at h
+    change (0 : Int) * a.den ≤ (-a.num) * (1 : Nat)
+    omega
+
+theorem abs_le_of_bounds {a b : ExactRat} (hlo : neg b ≤ a) (hhi : a ≤ b) : abs a ≤ b := by
+  unfold abs
+  by_cases h : zero ≤ a
+  · simp [h, hhi]
+  · simp only [h, ↓reduceIte]
+    change (-b.num) * a.den ≤ a.num * b.den at hlo
+    change (-a.num) * b.den ≤ b.num * a.den
+    rw [Int.neg_mul] at hlo ⊢
+    omega
+
+/-- Exact reciprocal for strictly positive rationals (`0 < a`). -/
+def invPos (a : ExactRat) (ha : zero < a) : ExactRat :=
+  ⟨(a.den : Int), a.num.toNat, by
+    change (0 : Int) * a.den < a.num * (1 : Nat) at ha
+    omega⟩
+
+theorem invPos_antitone {a b : ExactRat} (ha : zero < a) (hb : zero < b) (hab : a ≤ b) :
+    invPos b hb ≤ invPos a ha := by
+  change (0 : Int) * a.den < a.num * (1 : Nat) at ha
+  change (0 : Int) * b.den < b.num * (1 : Nat) at hb
+  change a.num * b.den ≤ b.num * a.den at hab
+  change (b.den : Int) * (a.num.toNat : Int) ≤ (a.den : Int) * (b.num.toNat : Int)
+  have haNat : (a.num.toNat : Int) = a.num := Int.toNat_of_nonneg (by omega)
+  have hbNat : (b.num.toNat : Int) = b.num := Int.toNat_of_nonneg (by omega)
+  rw [haNat, hbNat, Int.mul_comm (b.den : Int) a.num, Int.mul_comm (a.den : Int) b.num]
+  exact hab
+
+/-- Exact reciprocal for strictly negative rationals (`a < 0`). -/
+def invNeg (a : ExactRat) (ha : a < zero) : ExactRat :=
+  ⟨-(a.den : Int), (-a.num).toNat, by
+    change a.num * (1 : Nat) < (0 : Int) * a.den at ha
+    omega⟩
+
+theorem invNeg_antitone {a b : ExactRat} (ha : a < zero) (hb : b < zero) (hab : a ≤ b) :
+    invNeg b hb ≤ invNeg a ha := by
+  change a.num * (1 : Nat) < (0 : Int) * a.den at ha
+  change b.num * (1 : Nat) < (0 : Int) * b.den at hb
+  change a.num * b.den ≤ b.num * a.den at hab
+  change (-(b.den : Int)) * ((-a.num).toNat : Int) ≤ (-(a.den : Int)) * ((-b.num).toNat : Int)
+  have haNat : ((-a.num).toNat : Int) = -a.num := Int.toNat_of_nonneg (by omega)
+  have hbNat : ((-b.num).toNat : Int) = -b.num := Int.toNat_of_nonneg (by omega)
+  rw [haNat, hbNat, Int.neg_mul_neg, Int.neg_mul_neg,
+      Int.mul_comm (b.den : Int) a.num, Int.mul_comm (a.den : Int) b.num]
+  exact hab
+
+def divPos (x y : ExactRat) (hy : zero < y) : ExactRat := mul x (invPos y hy)
+def divNeg (x y : ExactRat) (hy : y < zero) : ExactRat := mul x (invNeg y hy)
 
 end ExactRat
 

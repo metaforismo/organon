@@ -1,0 +1,248 @@
+[
+  {
+    "id": 1,
+    "system": "Damped Harmonic Oscillator",
+    "dim_type": "2D dissipative linear",
+    "sos": {
+      "rust_synth_ms": 7.99,
+      "cert_bytes": 691,
+      "microcheck_ms": 4.06,
+      "lean_kernel_ms": 526.2,
+      "lean_verified": true,
+      "blake3": "0de3da3d4c92cb45",
+      "summary": "CERTIFIED SOS 's01_damped_oscillator_lyap' (scale=1, gram_dim=1, terms=1, iters=10) [blake3=0de3da3d4c92cb4527fbc077d7d383dd65cb860606680e2031e31de27fa9a0b3]"
+    },
+    "picard": {
+      "steps": 50,
+      "order": 2,
+      "rust_synth_ms": 36.81,
+      "cert_bytes": 34495,
+      "microcheck_ms": 14.28,
+      "lean_kernel_ms": 14404.5,
+      "lean_verified": true,
+      "rk4_contained": "50/50",
+      "rk4_100pct": true,
+      "final_max_width": 0.00959,
+      "overapprox_ratio": 0.66,
+      "max_denom": 100000,
+      "blake3": "07dd2b0410e1c713"
+    },
+    "extra_check": "Lyapunov V=x^2+y^2, -Vdot=y^2>=0 + 50-step tube 100% RK4 contained"
+  },
+  {
+    "id": 2,
+    "system": "Duffing Oscillator",
+    "dim_type": "2D cubic nonlinear",
+    "sos": {
+      "rust_synth_ms": 23.99,
+      "cert_bytes": 683,
+      "microcheck_ms": 7.94,
+      "lean_kernel_ms": 351.1,
+      "lean_verified": true,
+      "blake3": "c58e988de99a90ba",
+      "summary": "CERTIFIED SOS 's02_duffing_energy' (scale=1, gram_dim=1, terms=1, iters=10) [blake3=c58e988de99a90ba82ec134f6431a974ba7be1b9342e8218b4c83bd20ba92d11]"
+    },
+    "picard": {
+      "steps": 30,
+      "order": 2,
+      "rust_synth_ms": 71.74,
+      "cert_bytes": 21141,
+      "microcheck_ms": 24.82,
+      "lean_kernel_ms": 10074.1,
+      "lean_verified": true,
+      "rk4_contained": "30/30",
+      "rk4_100pct": true,
+      "final_max_width": 0.0036,
+      "overapprox_ratio": 0.14,
+      "max_denom": 100000,
+      "blake3": "3736843d3951180f"
+    },
+    "extra_check": "Linear beta=0 falsified (MUS=['linear_hooke_beta_0'], delta=0.01)"
+  },
+  {
+    "id": 3,
+    "system": "Van der Pol Oscillator",
+    "dim_type": "2D stiff limit cycle",
+    "sos": null,
+    "picard": {
+      "steps": 25,
+      "order": 2,
+      "rust_synth_ms": 49.55,
+      "cert_bytes": 17806,
+      "microcheck_ms": 19.69,
+      "lean_kernel_ms": 8916.2,
+      "lean_verified": true,
+      "rk4_contained": "25/25",
+      "rk4_100pct": true,
+      "final_max_width": 0.00104,
+      "overapprox_ratio": 0.04,
+      "max_denom": 100000,
+      "blake3": "8517517a74eb1b64"
+    },
+    "extra_check": "Order-2 cuts wrapping 44.3x vs Order-1 (0.0461 -> 0.00104)"
+  },
+  {
+    "id": 4,
+    "system": "Lotka-Volterra Predator-Prey",
+    "dim_type": "2D bilinear CRNT",
+    "sos": null,
+    "picard": {
+      "steps": 20,
+      "order": 2,
+      "rust_synth_ms": 35.06,
+      "cert_bytes": 14354,
+      "microcheck_ms": 12.78,
+      "lean_kernel_ms": 5149.7,
+      "lean_verified": true,
+      "rk4_contained": "20/20",
+      "rk4_100pct": true,
+      "final_max_width": 0.00157,
+      "overapprox_ratio": 0.07,
+      "max_denom": 100000,
+      "blake3": "991b58028e3b814c"
+    },
+    "extra_check": "Strict positivity certified across all 20 steps; illegal IC exits box"
+  },
+  {
+    "id": 5,
+    "system": "Sel'kov Glycolysis",
+    "dim_type": "2D cubic biochemical",
+    "sos": null,
+    "picard": {
+      "steps": 25,
+      "order": 2,
+      "rust_synth_ms": 67.94,
+      "cert_bytes": 18060,
+      "microcheck_ms": 22.43,
+      "lean_kernel_ms": 6999.5,
+      "lean_verified": true,
+      "rk4_contained": "25/25",
+      "rk4_100pct": true,
+      "final_max_width": 0.00049,
+      "overapprox_ratio": 0.02,
+      "max_denom": 100000,
+      "blake3": "1e71027687b0ac03"
+    },
+    "extra_check": "Exact cubic autocatalysis tube certified + RK4 100% contained"
+  },
+  {
+    "id": 6,
+    "system": "Lorenz-63 Chaotic Attractor",
+    "dim_type": "3D chaotic quadratic",
+    "sos": {
+      "rust_synth_ms": 6.49,
+      "cert_bytes": 1693,
+      "microcheck_ms": 4.05,
+      "lean_kernel_ms": 231.5,
+      "lean_verified": true,
+      "blake3": "4fb28ffc438c9bd6",
+      "summary": "CERTIFIED SOS 's06_lorenz63_trapping' (scale=375, gram_dim=4, terms=4, iters=10) [blake3=4fb28ffc438c9bd6c7619a1dae79c7609daf3834cf8436661eeb786c4c4e49c6]"
+    },
+    "picard": {
+      "steps": 15,
+      "order": 2,
+      "rust_synth_ms": 50.33,
+      "cert_bytes": 15577,
+      "microcheck_ms": 15.29,
+      "lean_kernel_ms": 5958.7,
+      "lean_verified": true,
+      "rk4_contained": "15/15",
+      "rk4_100pct": true,
+      "final_max_width": 0.02105,
+      "overapprox_ratio": 0.45,
+      "max_denom": 100000,
+      "blake3": "3c758f639c1c3546"
+    },
+    "extra_check": "Global trapping ellipsoid (2000 - Vdot >= 0) SOS verified in Lean 4"
+  },
+  {
+    "id": 7,
+    "system": "R\u00f6ssler Chaotic System",
+    "dim_type": "3D chaotic (100 steps)",
+    "sos": null,
+    "picard": {
+      "steps": 100,
+      "order": 2,
+      "rust_synth_ms": 170.28,
+      "cert_bytes": 94423,
+      "microcheck_ms": 57.22,
+      "lean_kernel_ms": 39749.6,
+      "lean_verified": true,
+      "rk4_contained": "100/100",
+      "rk4_100pct": true,
+      "final_max_width": 0.00836,
+      "overapprox_ratio": 0.28,
+      "max_denom": 100000,
+      "blake3": "377e1a09265f3636"
+    },
+    "extra_check": "100 steps Lean-verified; max_denom=100000 <= 100000 (0 blowup)"
+  },
+  {
+    "id": 8,
+    "system": "FitzHugh-Nagumo Neuron",
+    "dim_type": "2D excitable cubic",
+    "sos": {
+      "rust_synth_ms": 18.09,
+      "cert_bytes": 2564,
+      "microcheck_ms": 5.25,
+      "lean_kernel_ms": 396.9,
+      "lean_verified": true,
+      "blake3": "033a26d68210f51e",
+      "summary": "CERTIFIED SOS 's08_fhn_boundedness' (scale=9093823200, gram_dim=4, terms=4, iters=1500) [blake3=033a26d68210f51e0343adca83174dcb23f815405940a5a9288f6e9fa2201d92]"
+    },
+    "picard": {
+      "steps": 25,
+      "order": 2,
+      "rust_synth_ms": 44.67,
+      "cert_bytes": 18173,
+      "microcheck_ms": 17.8,
+      "lean_kernel_ms": 7273.5,
+      "lean_verified": true,
+      "rk4_contained": "25/25",
+      "rk4_100pct": true,
+      "final_max_width": 0.00071,
+      "overapprox_ratio": 0.02,
+      "max_denom": 100000,
+      "blake3": "8495f7f6f6dd34f6"
+    },
+    "extra_check": "Global membrane-voltage dissipativity SOS (5 - Vdot >= 0) + spike tube"
+  },
+  {
+    "id": 9,
+    "system": "2HDM Higgs Potential (4D)",
+    "dim_type": "4D quartic HEP",
+    "sos": {
+      "rust_synth_ms": 12.63,
+      "cert_bytes": 4380,
+      "microcheck_ms": 4.1,
+      "lean_kernel_ms": 486.2,
+      "lean_verified": true,
+      "blake3": "5e8f449952931faf",
+      "summary": "CERTIFIED SOS 's09_higgs_2hdm_4d' (scale=2340, gram_dim=10, terms=6, iters=1500) [blake3=5e8f449952931faf2c88f3a3dec33ec62a421216b1ff7592a96e9b6399fcf20f]"
+    },
+    "picard": null,
+    "extra_check": "Automatic 4D SOS Lean-verified; lambda1=-1 refuted with negative witness"
+  },
+  {
+    "id": 10,
+    "system": "Kuramoto Oscillators (N=3)",
+    "dim_type": "3D transcendental (sin)",
+    "sos": null,
+    "picard": {
+      "steps": 15,
+      "order": 1,
+      "rust_synth_ms": 140.48,
+      "cert_bytes": 17150,
+      "microcheck_ms": 34.65,
+      "lean_kernel_ms": 7003.3,
+      "lean_verified": true,
+      "rk4_contained": "15/15",
+      "rk4_100pct": true,
+      "final_max_width": 0.00845,
+      "overapprox_ratio": 0.48,
+      "max_denom": 100000,
+      "blake3": "24c387f10f0a89bc"
+    },
+    "extra_check": "sinTaylor7 Lean-verified; phase gap contracts 1.000 -> <=0.721"
+  }
+]

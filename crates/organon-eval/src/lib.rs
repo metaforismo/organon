@@ -17,9 +17,117 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
+use std::thread;
+use std::time::{Duration, Instant};
+
+/// Hard resource & DoS guardrails enforced by the Rust supervisor BEFORE and DURING
+/// in-memory Lean 4 evaluation (prevents OOM, parser stack overflow, and hangs in multi-tenant RLVR).
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub struct RuntimeLimits {
+    /// Maximum UTF-8 byte length of a candidate Lean proof (default: 256 KiB).
+    pub max_candidate_bytes: usize,
+    /// Maximum delimiter nesting depth `(`, `[`, `{` outside comments/strings (default: 128).
+    pub max_ast_depth: usize,
+    /// Per-request watchdog timeout in milliseconds before killing & respawning the worker (default: 15,000 ms).
+    pub eval_timeout_ms: u64,
+}
+
+impl Default for RuntimeLimits {
+    fn default() -> Self {
+        Self {
+            max_candidate_bytes: 256 * 1024,
+            max_ast_depth: 128,
+            eval_timeout_ms: 15_000,
+        }
+    }
+}
+
+/// Fast O(n) pre-Lean DoS guardrail checking byte size and delimiter nesting depth
+/// (respecting `--` line comments, nested `/- ... -/` block comments, and quoted strings).
+pub fn check_resource_limits(source: &str, limits: &RuntimeLimits) -> Option<String> {
+    if source.len() > limits.max_candidate_bytes {
+        return Some(format!(
+            "CANDIDATE_TOO_LARGE: {} bytes exceeds limit {} bytes",
+            source.len(),
+            limits.max_candidate_bytes
+        ));
+    }
+    let bytes = source.as_bytes();
+    let n = bytes.len();
+    let mut i = 0usize;
+    let mut depth = 0usize;
+    let mut max_depth = 0usize;
+    let mut block_comment = 0usize;
+    let mut in_string = false;
+
+    while i < n {
+        let b = bytes[i];
+        if block_comment > 0 {
+            if b == b'/' && i + 1 < n && bytes[i + 1] == b'-' {
+                block_comment += 1;
+                i += 2;
+                continue;
+            }
+            if b == b'-' && i + 1 < n && bytes[i + 1] == b'/' {
+                block_comment -= 1;
+                i += 2;
+                continue;
+            }
+            i += 1;
+            continue;
+        }
+        if in_string {
+            if b == b'\\' && i + 1 < n {
+                i += 2;
+                continue;
+            }
+            if b == b'"' {
+                in_string = false;
+            }
+            i += 1;
+            continue;
+        }
+        if b == b'-' && i + 1 < n && bytes[i + 1] == b'-' {
+            while i < n && bytes[i] != b'\n' {
+                i += 1;
+            }
+            continue;
+        }
+        if b == b'/' && i + 1 < n && bytes[i + 1] == b'-' {
+            block_comment = 1;
+            i += 2;
+            continue;
+        }
+        if b == b'"' {
+            in_string = true;
+            i += 1;
+            continue;
+        }
+        match b {
+            b'(' | b'[' | b'{' => {
+                depth += 1;
+                if depth > max_depth {
+                    max_depth = depth;
+                    if max_depth > limits.max_ast_depth {
+                        return Some(format!(
+                            "MAX_AST_DEPTH_EXCEEDED: delimiter nesting depth {} exceeds limit {}",
+                            max_depth, limits.max_ast_depth
+                        ));
+                    }
+                }
+            }
+            b')' | b']' | b'}' => {
+                depth = depth.saturating_sub(1);
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    None
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AgentVerifyRequest {
@@ -63,11 +171,19 @@ struct DaemonJsonResp {
     errors: Vec<String>,
 }
 
-/// Persistent warm `organon-daemon` child process holding `OrganonKernel + LockedSpec` in RAM.
+/// Persistent warm `organon-daemon` child process holding `OrganonKernel + LockedSpec` in RAM,
+/// supervised with a dedicated reader thread for per-request watchdog timeouts & OOM crash recovery.
 pub struct WarmDaemonHandle {
     child: Child,
     stdin: ChildStdin,
-    stdout: BufReader<ChildStdout>,
+    rx: Receiver<Result<String, String>>,
+}
+
+#[derive(Debug)]
+pub enum DaemonEvalError {
+    Timeout(String),
+    Crashed(String),
+    Io(String),
 }
 
 impl WarmDaemonHandle {
@@ -95,38 +211,87 @@ impl WarmDaemonHandle {
 
         let stdin = child.stdin.take().ok_or("No stdin pipe")?;
         let stdout_raw = child.stdout.take().ok_or("No stdout pipe")?;
-        let mut stdout = BufReader::new(stdout_raw);
-        let mut ready_line = String::new();
-        stdout
-            .read_line(&mut ready_line)
+        let (tx, rx) = mpsc::channel::<Result<String, String>>();
+        thread::spawn(move || {
+            let mut reader = BufReader::new(stdout_raw);
+            loop {
+                let mut line = String::new();
+                match reader.read_line(&mut line) {
+                    Ok(0) => {
+                        let _ = tx.send(Err("DAEMON_EOF_OR_OOM_KILLED".to_string()));
+                        break;
+                    }
+                    Ok(_) => {
+                        if tx.send(Ok(line)).is_err() {
+                            break;
+                        }
+                    }
+                    Err(e) => {
+                        let _ = tx.send(Err(format!("Daemon read error: {}", e)));
+                        break;
+                    }
+                }
+            }
+        });
+
+        let ready_line = rx
+            .recv_timeout(Duration::from_secs(30))
+            .map_err(|e| format!("Daemon readiness timeout/disconnect: {:?}", e))?
             .map_err(|e| format!("Failed reading daemon readiness line: {}", e))?;
+
         if !ready_line.contains("\"ready\":true") {
             let _ = child.kill();
+            let _ = child.wait();
             return Err(format!(
                 "Daemon failed to become ready: {}",
                 ready_line.trim()
             ));
         }
-        Ok(Self {
-            child,
-            stdin,
-            stdout,
-        })
+        Ok(Self { child, stdin, rx })
     }
 
-    pub fn eval(&mut self, solution_name: &str, lean_code: &str) -> Result<String, String> {
+    pub fn eval_with_timeout(
+        &mut self,
+        solution_name: &str,
+        lean_code: &str,
+        timeout: Duration,
+    ) -> Result<String, DaemonEvalError> {
         let req = serde_json::json!({
             "solution": solution_name,
             "lean_code": lean_code,
         });
-        writeln!(self.stdin, "{}", req)
-            .and_then(|_| self.stdin.flush())
-            .map_err(|e| format!("Daemon write error: {}", e))?;
-        let mut line = String::new();
-        self.stdout
-            .read_line(&mut line)
-            .map_err(|e| format!("Daemon read error: {}", e))?;
-        Ok(line)
+        if let Err(e) = writeln!(self.stdin, "{}", req).and_then(|_| self.stdin.flush()) {
+            return Err(DaemonEvalError::Crashed(format!(
+                "Daemon stdin broken (worker crashed/OOM): {}",
+                e
+            )));
+        }
+        match self.rx.recv_timeout(timeout) {
+            Ok(Ok(line)) => Ok(line),
+            Ok(Err(e)) => Err(DaemonEvalError::Crashed(e)),
+            Err(RecvTimeoutError::Timeout) => {
+                let _ = self.child.kill();
+                let _ = self.child.wait();
+                Err(DaemonEvalError::Timeout(format!(
+                    "WATCHDOG_TIMEOUT: worker exceeded {} ms",
+                    timeout.as_millis()
+                )))
+            }
+            Err(RecvTimeoutError::Disconnected) => Err(DaemonEvalError::Crashed(
+                "DAEMON_DISCONNECTED_OOM_OR_SIGKILL".to_string(),
+            )),
+        }
+    }
+
+    pub fn eval(&mut self, solution_name: &str, lean_code: &str) -> Result<String, String> {
+        self.eval_with_timeout(solution_name, lean_code, Duration::from_secs(15))
+            .map_err(|e| format!("{:?}", e))
+    }
+
+    /// Force-kill the underlying OS process (used by chaos tests & watchdog recovery).
+    pub fn force_kill(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
     }
 }
 
@@ -140,23 +305,48 @@ impl Drop for WarmDaemonHandle {
 type DaemonKey = (String, String, u32);
 type DaemonPoolMap = Arc<Mutex<HashMap<DaemonKey, WarmDaemonHandle>>>;
 
-/// Agent-Native verification runtime with 3-layer security, warm daemon reuse, and BLAKE3 caching.
+/// Agent-Native verification runtime with 3-layer security, resource limits, watchdog auto-respawn,
+/// warm daemon reuse, and BLAKE3 caching.
 pub struct OrganonAgentRuntime {
     pub lean_workspace: PathBuf,
     pub daemon_bin_path: PathBuf,
     pub tcb_hash: String,
+    pub limits: RuntimeLimits,
     cache: Arc<Mutex<HashMap<String, AgentVerifyResponse>>>,
     daemons: DaemonPoolMap,
 }
 
 impl OrganonAgentRuntime {
     pub fn new(lean_workspace: PathBuf, daemon_bin_path: PathBuf, tcb_hash: String) -> Self {
+        Self::with_limits(
+            lean_workspace,
+            daemon_bin_path,
+            tcb_hash,
+            RuntimeLimits::default(),
+        )
+    }
+
+    pub fn with_limits(
+        lean_workspace: PathBuf,
+        daemon_bin_path: PathBuf,
+        tcb_hash: String,
+        limits: RuntimeLimits,
+    ) -> Self {
         Self {
             lean_workspace,
             daemon_bin_path,
             tcb_hash,
+            limits,
             cache: Arc::new(Mutex::new(HashMap::new())),
             daemons: Arc::new(Mutex::new(HashMap::new())),
+        }
+    }
+
+    /// Simulate unexpected worker SIGKILL/OOM (used by chaos tests to prove transparent respawn).
+    pub fn kill_active_daemons_for_chaos_test(&self) {
+        let mut map = self.daemons.lock().unwrap_or_else(|e| e.into_inner());
+        for handle in map.values_mut() {
+            handle.force_kill();
         }
     }
 
@@ -174,11 +364,32 @@ impl OrganonAgentRuntime {
         h.finalize().to_hex().to_string()
     }
 
-    /// Evaluate a candidate proof through Layer 1 (lexer_gate) -> Layer 2 (BLAKE3 cache)
-    /// -> Layer 3 (warm in-memory `OrganonDaemon` with `Kernel.isDefEq` + full transitive axiom DAG walk).
+    /// Evaluate a candidate proof through Layer 0 (resource/DoS limits) -> Layer 1 (lexer_gate)
+    /// -> Layer 2 (BLAKE3 cache) -> Layer 3 (warm in-memory `OrganonDaemon` with watchdog + auto-respawn).
     pub fn verify_candidate(&self, req: &AgentVerifyRequest) -> AgentVerifyResponse {
         let start = Instant::now();
         let key = self.compute_cache_key(req);
+
+        // Layer 0: Fast O(n) DoS / memory-bomb / AST-depth guardrail BEFORE touching Lean
+        if let Some(limit_msg) = check_resource_limits(&req.candidate_lean, &self.limits) {
+            return AgentVerifyResponse {
+                status: "RESOURCE_EXCEEDED".to_string(),
+                reward: 0.0,
+                cached: false,
+                latency_ms: start.elapsed().as_millis() as u64,
+                proof_hash: key,
+                axioms_used: Vec::new(),
+                diagnostics: vec![CompactDiagnostic {
+                    line: None,
+                    col: None,
+                    error_kind: "RESOURCE_LIMIT_EXCEEDED".to_string(),
+                    message: limit_msg,
+                    repair_hint:
+                        "Keep candidate proof concise (< 256 KiB, nesting depth <= 128) using OrganonKernel lemmas."
+                            .to_string(),
+                }],
+            };
+        }
 
         // Layer 1: Hardened Lexer Gate BEFORE touching Lean or cache
         let lex_viols = scan_lean_strict(&req.candidate_lean);
@@ -219,59 +430,94 @@ impl OrganonAgentRuntime {
             return hit;
         }
 
-        // Layer 3: Persistent warm in-memory OrganonDaemon
+        // Layer 3: Persistent warm in-memory OrganonDaemon with watchdog & transparent auto-respawn
         let daemon_key = (
             req.locked_spec_module.clone(),
             req.locked_target_prop.clone(),
             req.max_heartbeats,
         );
-        let raw_resp = {
+        let timeout = Duration::from_millis(self.limits.eval_timeout_ms);
+
+        let eval_once = |allow_respawn_retry: bool| -> Result<String, DaemonEvalError> {
             let mut map = self.daemons.lock().unwrap_or_else(|e| e.into_inner());
             if !map.contains_key(&daemon_key) {
-                match WarmDaemonHandle::spawn(
+                let handle = WarmDaemonHandle::spawn(
                     &self.lean_workspace,
                     &self.daemon_bin_path,
                     &req.locked_spec_module,
                     &req.locked_target_prop,
                     req.max_heartbeats,
-                ) {
-                    Ok(handle) => {
-                        map.insert(daemon_key.clone(), handle);
-                    }
-                    Err(err) => {
-                        return AgentVerifyResponse {
-                            status: "DAEMON_ERROR".to_string(),
-                            reward: 0.0,
-                            cached: false,
-                            latency_ms: start.elapsed().as_millis() as u64,
-                            proof_hash: key,
-                            axioms_used: Vec::new(),
-                            diagnostics: vec![CompactDiagnostic {
-                                line: None,
-                                col: None,
-                                error_kind: "DAEMON_SPAWN_ERROR".to_string(),
-                                message: err,
-                                repair_hint:
-                                    "Run `cd lean && lake build OrganonKernel OrganonDaemon` first."
-                                        .to_string(),
-                            }],
-                        };
+                )
+                .map_err(DaemonEvalError::Io)?;
+                map.insert(daemon_key.clone(), handle);
+            }
+            let res = match map.get_mut(&daemon_key) {
+                Some(handle) => handle.eval_with_timeout(
+                    &req.candidate_solution_name,
+                    &req.candidate_lean,
+                    timeout,
+                ),
+                None => Err(DaemonEvalError::Io(
+                    "daemon handle missing after insert".to_string(),
+                )),
+            };
+            if let Err(DaemonEvalError::Crashed(ref _msg)) = res {
+                // Drop dead worker immediately and respawn cleanly once in case of prior idle SIGKILL/OOM
+                map.remove(&daemon_key);
+                if allow_respawn_retry {
+                    if let Ok(fresh) = WarmDaemonHandle::spawn(
+                        &self.lean_workspace,
+                        &self.daemon_bin_path,
+                        &req.locked_spec_module,
+                        &req.locked_target_prop,
+                        req.max_heartbeats,
+                    ) {
+                        map.insert(daemon_key.clone(), fresh);
+                        if let Some(h) = map.get_mut(&daemon_key) {
+                            let retry = h.eval_with_timeout(
+                                &req.candidate_solution_name,
+                                &req.candidate_lean,
+                                timeout,
+                            );
+                            if retry.is_err() {
+                                map.remove(&daemon_key);
+                            }
+                            return retry;
+                        }
                     }
                 }
+            } else if matches!(res, Err(DaemonEvalError::Timeout(_))) {
+                map.remove(&daemon_key);
             }
-            match map.get_mut(&daemon_key) {
-                Some(handle) => handle.eval(&req.candidate_solution_name, &req.candidate_lean),
-                None => Err("daemon handle missing after insert".to_string()),
-            }
+            res
         };
 
+        let raw_resp = eval_once(true);
+
+        let mut should_cache = true;
         let response = match raw_resp {
-            Err(err) => {
-                // Drop broken daemon handle so next call respawns cleanly
-                self.daemons
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .remove(&daemon_key);
+            Err(DaemonEvalError::Timeout(err)) | Err(DaemonEvalError::Crashed(err)) => {
+                should_cache = false;
+                AgentVerifyResponse {
+                    status: "RESOURCE_EXCEEDED".to_string(),
+                    reward: 0.0,
+                    cached: false,
+                    latency_ms: start.elapsed().as_millis() as u64,
+                    proof_hash: key.clone(),
+                    axioms_used: Vec::new(),
+                    diagnostics: vec![CompactDiagnostic {
+                        line: None,
+                        col: None,
+                        error_kind: "WORKER_RESOURCE_EXCEEDED".to_string(),
+                        message: err,
+                        repair_hint:
+                            "Proof exceeded time/memory limits or crashed the worker; worker has been auto-respawned cleanly."
+                                .to_string(),
+                    }],
+                }
+            }
+            Err(DaemonEvalError::Io(err)) => {
+                should_cache = false;
                 AgentVerifyResponse {
                     status: "DAEMON_ERROR".to_string(),
                     reward: 0.0,
@@ -282,9 +528,11 @@ impl OrganonAgentRuntime {
                     diagnostics: vec![CompactDiagnostic {
                         line: None,
                         col: None,
-                        error_kind: "DAEMON_IO_ERROR".to_string(),
+                        error_kind: "DAEMON_SPAWN_ERROR".to_string(),
                         message: err,
-                        repair_hint: "Retry verification; worker respawned.".to_string(),
+                        repair_hint:
+                            "Run `cd lean && lake build OrganonKernel OrganonDaemon` first."
+                                .to_string(),
                     }],
                 }
             }
@@ -324,29 +572,34 @@ impl OrganonAgentRuntime {
                         diagnostics: diags,
                     }
                 }
-                Err(e) => AgentVerifyResponse {
-                    status: "DAEMON_ERROR".to_string(),
-                    reward: 0.0,
-                    cached: false,
-                    latency_ms: start.elapsed().as_millis() as u64,
-                    proof_hash: key.clone(),
-                    axioms_used: Vec::new(),
-                    diagnostics: vec![CompactDiagnostic {
-                        line: None,
-                        col: None,
-                        error_kind: "BAD_DAEMON_JSON".to_string(),
-                        message: format!("JSON parse error: {}", e),
-                        repair_hint: "Verify organon-daemon version matches organon-eval."
-                            .to_string(),
-                    }],
-                },
+                Err(e) => {
+                    should_cache = false;
+                    AgentVerifyResponse {
+                        status: "DAEMON_ERROR".to_string(),
+                        reward: 0.0,
+                        cached: false,
+                        latency_ms: start.elapsed().as_millis() as u64,
+                        proof_hash: key.clone(),
+                        axioms_used: Vec::new(),
+                        diagnostics: vec![CompactDiagnostic {
+                            line: None,
+                            col: None,
+                            error_kind: "BAD_DAEMON_JSON".to_string(),
+                            message: format!("JSON parse error: {}", e),
+                            repair_hint: "Verify organon-daemon version matches organon-eval."
+                                .to_string(),
+                        }],
+                    }
+                }
             },
         };
 
-        self.cache
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .insert(key, response.clone());
+        if should_cache {
+            self.cache
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .insert(key, response.clone());
+        }
         response
     }
 }

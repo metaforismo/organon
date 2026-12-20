@@ -11,8 +11,11 @@ Use this skill whenever asked to verify, audit, falsify, or repair a biological 
 
 1. **Inspect & Classify (never guess from raw XML):**
    Call `organon_inspect` on the `.xml` (SBML) or `.orgn` file. Read `model_class`, `conservation_laws_count`, `second_law_farkas`, `positivity_bugs`, `dimensional_diagnostics`, and `thomas_summary` in < 250 tokens.
-2. **Certify Structure & Cross-Check:**
-   Call `organon_certify` to emit kernel-agnostic `.orgnc` certificates (Conservation, 2nd Law Farkas, Thomas/Harary, Buckingham Pi, SOS, Picard ODE). Cross-verify with `organon_verify_cert` (< 1 ms independent micro-checker) and optionally Lean 4 (`organon_verify_lean`).
+2. **Certify Structure, Stability & Trajectories:**
+   - Call `organon_certify` to emit kernel-agnostic `.orgnc` certificates (Conservation, 2nd Law Farkas, Thomas/Harary, Buckingham Pi).
+   - Call `organon_certify_sos` for automatic Sum-of-Squares boundedness, Lyapunov stability (`-V̇ >= 0`), or Control Barrier Function (`ḣ + αh >= 0`) certificates.
+   - Call `organon_certify_ode` with `order: 2` (Order-2 Taylor-Picard, cutting wrapping 10x–44x) or `expr_rhs` (`div`/`sin`/`cos`/`exp`) for coupled nonlinear ODE reachability tubes.
+   - Cross-verify with `organon_verify_cert` (< 1 ms independent micro-checker) and optionally Lean 4 (`organon_verify_lean`).
 3. **Falsify Against Empirical Data:**
    Call `organon_falsify` with explicit sensor calibration risk `delta` (e.g. `0.01`). Report ALL Minimal Unsatisfiable Subsets (`minimal_culprits_mus`) and minimal repairs (`minimal_repairs_mcs`).
 4. **Synthesize & Design Next Experiment:**

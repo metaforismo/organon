@@ -47,6 +47,7 @@ where
             for &idx in &comb {
                 mask |= 1u32 << idx;
             }
+            #[allow(clippy::manual_contains)]
             let subsumed = mus_masks.iter().any(|&m| (mask & m) == m);
             if !subsumed {
                 let subset: Vec<String> = comb.iter().map(|&i| assumptions[i].clone()).collect();
@@ -110,7 +111,9 @@ fn minimal_hitting_sets(sets: &[u32], n: usize) -> Vec<u32> {
         next.dedup();
         let mut minimal = Vec::new();
         for cand in next {
-            if !minimal.iter().any(|&m| (cand & m) == m) {
+            #[allow(clippy::manual_contains)]
+            let dominated = minimal.iter().any(|&m| (cand & m) == m);
+            if !dominated {
                 minimal.push(cand);
             }
         }

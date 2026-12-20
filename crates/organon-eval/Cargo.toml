@@ -12,3 +12,8 @@ num-rational.workspace = true
 organon-ir = { path = "../organon-ir" }
 serde.workspace = true
 serde_json.workspace = true
+
+[dev-dependencies]
+organon-cert = { path = "../organon-cert" }
+organon-certgen = { path = "../organon-certgen" }
+organon-sbml = { path = "../organon-sbml" }

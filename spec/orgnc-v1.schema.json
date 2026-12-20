@@ -24,6 +24,8 @@
             "BuckinghamPi",
             "PositivstellensatzSOS",
             "CoupledPicardODE",
+            "CoupledPicardOrder2ODE",
+            "CoupledExprPicardODE",
             "CalibratedFalsification"
           ]
         }
