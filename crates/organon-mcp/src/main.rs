@@ -1253,15 +1253,57 @@ fn dispatch_tool(name: &str, args: &Value, runtime: &OrganonAgentRuntime) -> Res
     }
 }
 
+fn discover_lean_dir() -> PathBuf {
+    if let Ok(v) = std::env::var("ORGANON_LEAN_DIR") {
+        return PathBuf::from(v);
+    }
+    // Walk up from current working directory and executable directory to locate `lean/lakefile.lean`
+    let mut roots = Vec::new();
+    if let Ok(cwd) = std::env::current_dir() {
+        roots.push(cwd);
+    }
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(p) = exe.parent() {
+            roots.push(p.to_path_buf());
+        }
+    }
+    for root in roots {
+        let mut cur = Some(root.as_path());
+        while let Some(dir) = cur {
+            let candidate = dir.join("lean");
+            if candidate.join("lakefile.lean").is_file() {
+                return candidate;
+            }
+            cur = dir.parent();
+        }
+    }
+    PathBuf::from("lean")
+}
+
 fn main() {
-    let lean_dir = std::env::var("ORGANON_LEAN_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|_| PathBuf::from("lean"));
+    let args: Vec<String> = std::env::args().collect();
+    if args.iter().any(|a| a == "-h" || a == "--help") {
+        eprintln!(
+            "organon-mcp {} — Organon JSON-RPC 2.0 MCP Server (stdio)\n\n\
+             Optional environment variables (auto-discovered from repo root when omitted):\n\
+             \x20 ORGANON_LEAN_DIR    Path to Organon Lean 4 workspace (default: auto-discovered `lean/`)\n\
+             \x20 ORGANON_DAEMON_BIN  Path to `organon-daemon` binary (default: <ORGANON_LEAN_DIR>/.lake/build/bin/organon-daemon)\n\
+             \x20 ORGANON_TCB_HASH    TCB digest pinned into emitted .orgnc certificates\n",
+            env!("CARGO_PKG_VERSION")
+        );
+        return;
+    }
+    if args.iter().any(|a| a == "-V" || a == "--version") {
+        println!("organon-mcp {}", env!("CARGO_PKG_VERSION"));
+        return;
+    }
+
+    let lean_dir = discover_lean_dir();
     let daemon_bin = std::env::var("ORGANON_DAEMON_BIN")
         .map(PathBuf::from)
         .unwrap_or_else(|_| lean_dir.join(".lake/build/bin/organon-daemon"));
-    let tcb_hash =
-        std::env::var("ORGANON_TCB_HASH").unwrap_or_else(|_| "organon-kernel-0.8".to_string());
+    let tcb_hash = std::env::var("ORGANON_TCB_HASH")
+        .unwrap_or_else(|_| format!("organon-kernel-{}", env!("CARGO_PKG_VERSION")));
     let runtime = OrganonAgentRuntime::new(lean_dir, daemon_bin, tcb_hash);
 
     let stdin = io::stdin();
@@ -1284,7 +1326,7 @@ fn main() {
                 id,
                 result: Some(json!({
                     "protocolVersion": "2024-11-05",
-                    "serverInfo": { "name": "organon-mcp", "version": "1.1.0" },
+                    "serverInfo": { "name": "organon-mcp", "version": env!("CARGO_PKG_VERSION") },
                     "capabilities": {
                         "tools": {},
                         "resources": {},

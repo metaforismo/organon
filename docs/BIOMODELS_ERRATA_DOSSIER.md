@@ -49,6 +49,19 @@ Across **889 curated BioModels**, Organon extracted exact forward/reverse equili
 
 ## Reproducing Every Finding Locally
 
+### Minimal Zero-Dependency Reproducer for `BIOMD0000000109` (`Haberichter2007`)
+```bash
+python3 demos/biomodels/reproduce_biomd109_bug.py
+```
+
+### Full 72-Model Positivity Audit Table
+Every single one of the **72 flagged models** (across 889 curated BioModels) was audited programmatically against the raw SBML MathML (`demos/biomodels/positivity_72_audit.json`):
+- **54 / 72 (`75.0%`)**: Confirmed **total-ODE orthant violation** ($d[S]/dt = \sum_j N_{ij} v_j < 0$ explicitly witnessed on the boundary face $[S] = 0$ in $\mathbb{R}_{\ge 0}^n$; **33 / 54** already negative at the SBML's own published initial values with $[S] = 0$).
+- **12 / 72 (`16.7%`)**: Confirmed **single-reaction boundary-vanishing violation** ($v_r([S]=0) > 0$), masked in the total ODE at tested points by an independent positive source term.
+- **6 / 72 (`8.3%`)**: **CellDesigner/COPASI `EmptySet` (`SBO:0000291` / `null`) curation defects** missing `boundaryCondition="true"` (tagged `EMPTYSET_MISSING_BC` separately from kinetic bugs in `organon-sym` v1.2.1).
+- **0 / 222 (`0.0%`)**: Symbolic sign errors when evaluating the raw SBML MathML of all 222 real-species alerts at $[S] = 0$.
+
+### Full Corpus Reproduction
 ```bash
 python3 demos/biomodels/fetch_biomodels.py --count 1050 --resume --out-dir /tmp/biomodels_all
 ./target/release/organon audit-dir /tmp/biomodels_all --out-json demos/biomodels/audit_report_full.json

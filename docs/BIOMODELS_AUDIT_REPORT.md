@@ -16,7 +16,7 @@ This report documents the reproducible, end-to-end formal verification of **889 
 | **Independent `.orgnc` Certificates Cross-Verified** | **4,081** (BLAKE3 + exact-arithmetic micro-checker) |
 | **2nd-Law Farkas Consistent / Futile Cycles** | **609** consistent / **280** closed internal futile cycles |
 | **Wegscheider Detailed-Balance Violations** | **75** violations across **22** models (**18** major $|\ln \prod K_{\text{eq}}^w| \ge 0.05$, **4** minor rounding) |
-| **Boundary Positivity Violations** | **265** across **72** models (**222** real dynamic species across 66 models; **43** `SBO:0000291` `EmptySet`/`null` missing `boundaryCondition="true"` across 14 models) |
+| **Boundary Positivity Violations (Full 72-Model Audit)** | **72** flagged models (**265** reaction-species pairs): **54** confirmed total-ODE boundary violations ($d[S]/dt < 0$ on $[S]=0$ face; **33** directly at SBML initial values with $[S]=0$), **12** single-reaction non-vanishing rates masked by production in total ODE, **6** `EmptySet`/`null` (`SBO:0000291`) missing `boundaryCondition="true"` (`0/222` symbolic sign errors on raw SBML MathML). See [`demos/biomodels/positivity_72_audit.json`](../demos/biomodels/positivity_72_audit.json). |
 | **Structural Impossibility (Thomas's Rules)** | **135** provable DAGs (no oscillations or multistationarity), **204** no negative cycles (oscillations impossible) |
 | **Total Wall-Clock Audit Time (8 threads)** | **3.944 s** (**225.4 models / second**) |
 

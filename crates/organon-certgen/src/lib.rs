@@ -750,6 +750,22 @@ pub fn emit_sos_module(
         "theorem sos_cert_valid : isPositivstellensatzCert targetPoly sosCert = true := by\n  decide\n\n",
     );
     out.push_str(
+        "/-- Universal non-negativity over EVERY ordered commutative ring `R` (covering `ℤⁿ`, `ℚⁿ`, and `ℝⁿ`). -/\n\
+         theorem target_nonneg_ring {R : Type} [OrderedCommRing R] (env : Nat → R)\n\
+         \x20   (hIneq : ∀ t ∈ sosCert.ineqTerms, OrderedCommRing.le OrderedCommRing.zero (evalPolyR env t.2))\n\
+         \x20   (hEq : ∀ t ∈ sosCert.eqTerms, OrderedCommRing.equiv (evalPolyR env t.2) OrderedCommRing.zero) :\n\
+         \x20   OrderedCommRing.le OrderedCommRing.zero (evalPolyR env targetPoly) :=\n\
+         \x20 positivstellensatz_sound_ring targetPoly sosCert sos_cert_valid env hIneq hEq\n\n",
+    );
+    out.push_str(
+        "/-- Exact rational non-negativity over all `x ∈ ℚⁿ` (dense in `ℝⁿ`). -/\n\
+         theorem target_nonneg_rat (env : Nat → OrganonKernel.ExactRat)\n\
+         \x20   (hIneq : ∀ t ∈ sosCert.ineqTerms, OrganonKernel.ExactRat.zero ≤ evalPolyR env t.2)\n\
+         \x20   (hEq : ∀ t ∈ sosCert.eqTerms, OrganonKernel.ExactRat.eq (evalPolyR env t.2) OrganonKernel.ExactRat.zero) :\n\
+         \x20   OrganonKernel.ExactRat.zero ≤ evalPolyR env targetPoly :=\n\
+         \x20 positivstellensatz_sound_rat targetPoly sosCert sos_cert_valid env hIneq hEq\n\n",
+    );
+    out.push_str(
         "theorem target_nonneg (env : Nat → Int)\n    (hIneq : ∀ t ∈ sosCert.ineqTerms, 0 ≤ evalPoly env t.2)\n    (hEq : ∀ t ∈ sosCert.eqTerms, evalPoly env t.2 = 0) :\n    0 ≤ evalPoly env targetPoly :=\n  positivstellensatz_sound targetPoly sosCert sos_cert_valid env hIneq hEq\n\n",
     );
     out.push_str(&format!("end SOS_{}\n", safe));

@@ -314,6 +314,29 @@ pub struct Species {
     pub has_only_substance_units: bool,
     pub initial_value: Option<BigRational>,
     pub substance_units: Option<String>,
+    #[serde(default)]
+    pub sbo_term: Option<String>,
+}
+
+impl Species {
+    /// True when this species is a CellDesigner/COPASI dummy source/sink placeholder
+    /// (`SBO:0000291` = `EmptySet`, or named `null`/`EmptySet`) rather than a biological metabolite.
+    pub fn is_empty_set_placeholder(&self) -> bool {
+        if self.sbo_term.as_deref() == Some("SBO:0000291") {
+            return true;
+        }
+        let id_lc = self.id.to_ascii_lowercase();
+        if matches!(id_lc.as_str(), "null" | "emptyset" | "empty_set") {
+            return true;
+        }
+        if let Some(ref nm) = self.name {
+            let nm_lc = nm.to_ascii_lowercase();
+            if matches!(nm_lc.as_str(), "null" | "emptyset" | "empty set") {
+                return true;
+            }
+        }
+        false
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

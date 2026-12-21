@@ -763,6 +763,7 @@ mod tests {
                 has_only_substance_units: false,
                 initial_value: None,
                 substance_units: None,
+                sbo_term: None,
             }],
             reactions: vec![
                 Reaction {
@@ -866,6 +867,7 @@ mod tests {
                         has_only_substance_units: false,
                         initial_value: None,
                         substance_units: None,
+                        sbo_term: None,
                     })
                     .collect(),
                 reactions: vec![

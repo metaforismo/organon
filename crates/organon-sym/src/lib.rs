@@ -150,6 +150,10 @@ pub struct PositivityBug {
     pub reaction_id: String,
     pub species_id: String,
     pub reversible: bool,
+    /// True when the species is a dummy `SBO:0000291` (`EmptySet`) / `null` node exported without
+    /// `boundaryCondition="true"`, rather than a kinetic bug on a biological metabolite.
+    #[serde(default)]
+    pub is_empty_set_placeholder: bool,
     pub message: String,
 }
 
@@ -184,6 +188,13 @@ pub fn audit_boundary_positivity(model: &ScientificModel) -> Vec<PositivityBug> 
         .species
         .iter()
         .filter(|s| s.role == SpeciesRole::Dynamic)
+        .map(|s| s.id.as_str())
+        .collect();
+
+    let empty_set_species: BTreeSet<&str> = model
+        .species
+        .iter()
+        .filter(|s| s.is_empty_set_placeholder())
         .map(|s| s.id.as_str())
         .collect();
 
@@ -235,14 +246,21 @@ pub fn audit_boundary_positivity(model: &ScientificModel) -> Vec<PositivityBug> 
             let mut boundary_env = rxn_env.clone();
             boundary_env.insert(sp_id.to_string(), Sign::Zero);
             let sgn = eval_sign_with_env(&simplified, &boundary_env);
+            let is_empty = empty_set_species.contains(sp_id);
+            let tag = if is_empty {
+                "EMPTYSET_MISSING_BC"
+            } else {
+                "POSITIVITY_VIOLATION"
+            };
             if net < -1e-15 && sgn == Sign::Pos {
                 bugs.push(PositivityBug {
                     reaction_id: rxn.id.clone(),
                     species_id: sp_id.to_string(),
                     reversible: rxn.reversible,
+                    is_empty_set_placeholder: is_empty,
                     message: format!(
-                        "POSITIVITY_VIOLATION: reaction '{}' consumes '{}' with v > 0 even at [{}]=0",
-                        rxn.id, sp_id, sp_id
+                        "{}: reaction '{}' consumes '{}' with v > 0 even at [{}]=0",
+                        tag, rxn.id, sp_id, sp_id
                     ),
                 });
             } else if rxn.reversible && net > 1e-15 && sgn == Sign::Neg {
@@ -250,9 +268,10 @@ pub fn audit_boundary_positivity(model: &ScientificModel) -> Vec<PositivityBug> 
                     reaction_id: rxn.id.clone(),
                     species_id: sp_id.to_string(),
                     reversible: true,
+                    is_empty_set_placeholder: is_empty,
                     message: format!(
-                        "POSITIVITY_VIOLATION: reversible reaction '{}' drains product '{}' with v < 0 even at [{}]=0",
-                        rxn.id, sp_id, sp_id
+                        "{}: reversible reaction '{}' drains product '{}' with v < 0 even at [{}]=0",
+                        tag, rxn.id, sp_id, sp_id
                     ),
                 });
             }
@@ -440,6 +459,7 @@ mod tests {
                     has_only_substance_units: false,
                     initial_value: None,
                     substance_units: None,
+                    sbo_term: None,
                 },
                 Species {
                     id: "P".into(),
@@ -449,6 +469,7 @@ mod tests {
                     has_only_substance_units: false,
                     initial_value: None,
                     substance_units: None,
+                    sbo_term: None,
                 },
                 Species {
                     id: "ATP".into(),
@@ -458,6 +479,7 @@ mod tests {
                     has_only_substance_units: false,
                     initial_value: None,
                     substance_units: None,
+                    sbo_term: None,
                 },
             ],
             reactions: vec![
@@ -507,5 +529,15 @@ mod tests {
         assert_eq!(bugs.len(), 1);
         assert_eq!(bugs[0].reaction_id, "vGLYCO");
         assert_eq!(bugs[0].species_id, "G6P");
+        assert!(!bugs[0].is_empty_set_placeholder);
+
+        // SBO:0000291 EmptySet node missing boundaryCondition="true" MUST be tagged as placeholder,
+        // NOT conflated with real biological kinetic bugs.
+        let mut empty_model = model;
+        empty_model.species[0].sbo_term = Some("SBO:0000291".into());
+        let empty_bugs = audit_boundary_positivity(&empty_model);
+        assert_eq!(empty_bugs.len(), 1);
+        assert!(empty_bugs[0].is_empty_set_placeholder);
+        assert!(empty_bugs[0].message.starts_with("EMPTYSET_MISSING_BC"));
     }
 }

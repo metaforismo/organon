@@ -414,6 +414,7 @@ fn handle_sbml_open(
                     has_only_substance_units: substance_only,
                     initial_value,
                     substance_units: attrs.get("substanceUnits").cloned(),
+                    sbo_term: attrs.get("sboTerm").cloned(),
                 });
             }
         }

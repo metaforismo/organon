@@ -31,7 +31,20 @@ def sos_2hdm_cert : PositivstellensatzCert :=
 theorem V_2hdm_cert_valid : isPositivstellensatzCert V_2hdm sos_2hdm_cert = true := by
   decide
 
-/-- Machine-checked global boundedness from below of the 2HDM quartic potential. -/
+/-- Machine-checked global boundedness from below of the 2HDM quartic potential over EVERY
+    ordered commutative ring `R` (covering `ℤⁿ`, `ℚⁿ`, and `ℝⁿ` simultaneously!). -/
+theorem V_2hdm_bounded_below_ring {R : Type} [OrderedCommRing R] (env : Nat → R) :
+    OrderedCommRing.le OrderedCommRing.zero (evalPolyR env V_2hdm) :=
+  positivstellensatz_sound_ring V_2hdm sos_2hdm_cert V_2hdm_cert_valid env
+    (fun _ h => by cases h) (fun _ h => by cases h)
+
+/-- Machine-checked global boundedness from below over all exact rationals `ℚⁿ` (dense in `ℝⁿ`). -/
+theorem V_2hdm_bounded_below_rat (env : Nat → OrganonKernel.ExactRat) :
+    OrganonKernel.ExactRat.zero ≤ evalPolyR env V_2hdm :=
+  positivstellensatz_sound_rat V_2hdm sos_2hdm_cert V_2hdm_cert_valid env
+    (fun _ h => by cases h) (fun _ h => by cases h)
+
+/-- Integer-point specialization (preserved for backward compatibility). -/
 theorem V_2hdm_bounded_below (env : Nat → Int) : 0 ≤ evalPoly env V_2hdm :=
   positivstellensatz_sound V_2hdm sos_2hdm_cert V_2hdm_cert_valid env
     (fun _ h => by cases h) (fun _ h => by cases h)

@@ -1,0 +1,644 @@
+[
+  {
+    "biomodel": "BIOMD0000000043",
+    "model_id": "Goldbeter_Calcium_Oscillation_based_on_CICR_AND_CA_channel_inhibition",
+    "category": "Total_ODE_Boundary_Violation",
+    "real_bugs": 1,
+    "empty_bugs": 0,
+    "total_ode_neg_at_init_face": true,
+    "total_ode_neg_on_face": true
+  },
+  {
+    "biomodel": "BIOMD0000000044",
+    "model_id": "Goldbeter_Calcium_Oscillation_based_on_CICR_AND_CA_Activated_degradation_of_IP3",
+    "category": "Total_ODE_Boundary_Violation",
+    "real_bugs": 1,
+    "empty_bugs": 0,
+    "total_ode_neg_at_init_face": true,
+    "total_ode_neg_on_face": true
+  },
+  {
+    "biomodel": "BIOMD0000000045",
+    "model_id": "Goldbeter_Calcium_Oscillation_based_onCICR_AND_two_pool_model",
+    "category": "Total_ODE_Boundary_Violation",
+    "real_bugs": 1,
+    "empty_bugs": 0,
+    "total_ode_neg_at_init_face": true,
+    "total_ode_neg_on_face": true
+  },
+  {
+    "biomodel": "BIOMD0000000047",
+    "model_id": "Oxhamre_Bacteria_induced_Ca_oscillations",
+    "category": "Total_ODE_Boundary_Violation",
+    "real_bugs": 1,
+    "empty_bugs": 0,
+    "total_ode_neg_at_init_face": true,
+    "total_ode_neg_on_face": true
+  },
+  {
+    "biomodel": "BIOMD0000000051",
+    "model_id": "Chassagnole2002_Carbon_Metabolism",
+    "category": "Total_ODE_Boundary_Violation",
+    "real_bugs": 1,
+    "empty_bugs": 0,
+    "total_ode_neg_at_init_face": false,
+    "total_ode_neg_on_face": true
+  },
+  {
+    "biomodel": "BIOMD0000000054",
+    "model_id": "Ataullahkhanov1996_Adenylate",
+    "category": "Total_ODE_Boundary_Violation",
+    "real_bugs": 1,
+    "empty_bugs": 0,
+    "total_ode_neg_at_init_face": true,
+    "total_ode_neg_on_face": true
+  },
+  {
+    "biomodel": "BIOMD0000000061",
+    "model_id": "Hynne2001_Glycolysis",
+    "category": "Total_ODE_Boundary_Violation",
+    "real_bugs": 1,
+    "empty_bugs": 0,
+    "total_ode_neg_at_init_face": false,
+    "total_ode_neg_on_face": true
+  },
+  {
+    "biomodel": "BIOMD0000000063",
+    "model_id": "Galazzo1990_FermentationPathwayKinetics",
+    "category": "Total_ODE_Boundary_Violation",
+    "real_bugs": 1,
+    "empty_bugs": 0,
+    "total_ode_neg_at_init_face": false,
+    "total_ode_neg_on_face": true
+  },
+  {
+    "biomodel": "BIOMD0000000064",
+    "model_id": "Teusink2000_Glycolysis",
+    "category": "Total_ODE_Boundary_Violation",
+    "real_bugs": 6,
+    "empty_bugs": 0,
+    "total_ode_neg_at_init_face": true,
+    "total_ode_neg_on_face": true
+  },
+  {
+    "biomodel": "BIOMD0000000066",
+    "model_id": "Chassagnole2001_Threonine_Synthesis",
+    "category": "Total_ODE_Boundary_Violation",
+    "real_bugs": 1,
+    "empty_bugs": 0,
+    "total_ode_neg_at_init_face": true,
+    "total_ode_neg_on_face": true
+  },
+  {
+    "biomodel": "BIOMD0000000109",
+    "model_id": "Haberichter2007_cellcycle",
+    "category": "Total_ODE_Boundary_Violation",
+    "real_bugs": 4,
+    "empty_bugs": 0,
+    "total_ode_neg_at_init_face": true,
+    "total_ode_neg_on_face": true
+  },
+  {
+    "biomodel": "BIOMD0000000112",
+    "model_id": "Clarke2006_Smad_signalling",
+    "category": "Total_ODE_Boundary_Violation",
+    "real_bugs": 1,
+    "empty_bugs": 0,
+    "total_ode_neg_at_init_face": true,
+    "total_ode_neg_on_face": true
+  },
+  {
+    "biomodel": "BIOMD0000000143",
+    "model_id": "Olsen2003_neutrophil_oscillatory_metabolism",
+    "category": "Total_ODE_Boundary_Violation",
+    "real_bugs": 2,
+    "empty_bugs": 0,
+    "total_ode_neg_at_init_face": false,
+    "total_ode_neg_on_face": true
+  },
+  {
+    "biomodel": "BIOMD0000000165",
+    "model_id": "Saucerman2006_PKA",
+    "category": "Single_Rxn_Violation_Masked_By_Source",
+    "real_bugs": 1,
+    "empty_bugs": 0,
+    "total_ode_neg_at_init_face": false,
+    "total_ode_neg_on_face": false
+  },
+  {
+    "biomodel": "BIOMD0000000172",
+    "model_id": "Pritchard2002_glycolysis",
+    "category": "Total_ODE_Boundary_Violation",
+    "real_bugs": 5,
+    "empty_bugs": 0,
+    "total_ode_neg_at_init_face": false,
+    "total_ode_neg_on_face": true
+  },
+  {
+    "biomodel": "BIOMD0000000175",
+    "model_id": "ErbB",
+    "category": "Total_ODE_Boundary_Violation",
+    "real_bugs": 4,
+    "empty_bugs": 0,
+    "total_ode_neg_at_init_face": false,
+    "total_ode_neg_on_face": true
+  },
+  {
+    "biomodel": "BIOMD0000000176",
+    "model_id": "Conant2007_WGD_glycolysis_2A3AB",
+    "category": "Total_ODE_Boundary_Violation",
+    "real_bugs": 5,
+    "empty_bugs": 0,
+    "total_ode_neg_at_init_face": false,
+    "total_ode_neg_on_face": true
+  },
+  {
+    "biomodel": "BIOMD0000000177",
+    "model_id": "Conant2007_glycolysis_2C",
+    "category": "Total_ODE_Boundary_Violation",
+    "real_bugs": 5,
+    "empty_bugs": 0,
+    "total_ode_neg_at_init_face": false,
+    "total_ode_neg_on_face": true
+  },
+  {
+    "biomodel": "BIOMD0000000218",
+    "model_id": "Singh2006_TCA_mtu_model2",
+    "category": "Single_Rxn_Violation_Masked_By_Source",
+    "real_bugs": 1,
+    "empty_bugs": 0,
+    "total_ode_neg_at_init_face": false,
+    "total_ode_neg_on_face": false
+  },
+  {
+    "biomodel": "BIOMD0000000219",
+    "model_id": "Singh2006_TCA_mtu_model1",
+    "category": "Single_Rxn_Violation_Masked_By_Source",
+    "real_bugs": 1,
+    "empty_bugs": 0,
+    "total_ode_neg_at_init_face": false,
+    "total_ode_neg_on_face": false
+  },
+  {
+    "biomodel": "BIOMD0000000221",
+    "model_id": "Singh2006_TCA_Ecoli_acetate",
+    "category": "Single_Rxn_Violation_Masked_By_Source",
+    "real_bugs": 1,
+    "empty_bugs": 0,
+    "total_ode_neg_at_init_face": false,
+    "total_ode_neg_on_face": false
+  },
+  {
+    "biomodel": "BIOMD0000000222",
+    "model_id": "Singh2006_TCA_Ecoli_glucose",
+    "category": "Single_Rxn_Violation_Masked_By_Source",
+    "real_bugs": 1,
+    "empty_bugs": 0,
+    "total_ode_neg_at_init_face": false,
+    "total_ode_neg_on_face": false
+  },
+  {
+    "biomodel": "BIOMD0000000224",
+    "model_id": "Meyer1991_CalciumSpike_ICC",
+    "category": "Total_ODE_Boundary_Violation",
+    "real_bugs": 1,
+    "empty_bugs": 0,
+    "total_ode_neg_at_init_face": true,
+    "total_ode_neg_on_face": true
+  },
+  {
+    "biomodel": "BIOMD0000000227",
+    "model_id": "Radulescu2008_NFkB_hierarchy_M_39_65_90",
+    "category": "Total_ODE_Boundary_Violation",
+    "real_bugs": 5,
+    "empty_bugs": 0,
+    "total_ode_neg_at_init_face": true,
+    "total_ode_neg_on_face": true
+  },
+  {
+    "biomodel": "BIOMD0000000231",
+    "model_id": "Valero2006_Adenine_TernaryCycle",
+    "category": "Total_ODE_Boundary_Violation",
+    "real_bugs": 1,
+    "empty_bugs": 0,
+    "total_ode_neg_at_init_face": false,
+    "total_ode_neg_on_face": true
+  },
+  {
+    "biomodel": "BIOMD0000000237",
+    "model_id": "Schaber2006_Pheromone_Starvation_Crosstalk",
+    "category": "Total_ODE_Boundary_Violation",
+    "real_bugs": 1,
+    "empty_bugs": 0,
+    "total_ode_neg_at_init_face": false,
+    "total_ode_neg_on_face": true
+  },
+  {
+    "biomodel": "BIOMD0000000239",
+    "model_id": "BIOMD0000000239",
+    "category": "Total_ODE_Boundary_Violation",
+    "real_bugs": 7,
+    "empty_bugs": 0,
+    "total_ode_neg_at_init_face": true,
+    "total_ode_neg_on_face": true
+  },
+  {
+    "biomodel": "BIOMD0000000247",
+    "model_id": "ralser",
+    "category": "Total_ODE_Boundary_Violation",
+    "real_bugs": 1,
+    "empty_bugs": 0,
+    "total_ode_neg_at_init_face": false,
+    "total_ode_neg_on_face": true
+  },
+  {
+    "biomodel": "BIOMD0000000292",
+    "model_id": "Rovers1995_Photsynthetic_Oscillations",
+    "category": "Total_ODE_Boundary_Violation",
+    "real_bugs": 2,
+    "empty_bugs": 0,
+    "total_ode_neg_at_init_face": false,
+    "total_ode_neg_on_face": true
+  },
+  {
+    "biomodel": "BIOMD0000000392",
+    "model_id": "Arnold2011_Laisk2006_CalvinCycle_Starch_Sucrose",
+    "category": "Total_ODE_Boundary_Violation",
+    "real_bugs": 1,
+    "empty_bugs": 0,
+    "total_ode_neg_at_init_face": false,
+    "total_ode_neg_on_face": true
+  },
+  {
+    "biomodel": "BIOMD0000000408",
+    "model_id": "Hettling2011",
+    "category": "Total_ODE_Boundary_Violation",
+    "real_bugs": 1,
+    "empty_bugs": 0,
+    "total_ode_neg_at_init_face": false,
+    "total_ode_neg_on_face": true
+  },
+  {
+    "biomodel": "BIOMD0000000412",
+    "model_id": "Model_1",
+    "category": "EmptySet_Missing_BC",
+    "real_bugs": 0,
+    "empty_bugs": 18,
+    "total_ode_neg_on_face": true
+  },
+  {
+    "biomodel": "BIOMD0000000437",
+    "model_id": "MODEL1212150000",
+    "category": "Total_ODE_Boundary_Violation",
+    "real_bugs": 2,
+    "empty_bugs": 0,
+    "total_ode_neg_at_init_face": true,
+    "total_ode_neg_on_face": true
+  },
+  {
+    "biomodel": "BIOMD0000000456",
+    "model_id": "MODEL1305030002",
+    "category": "Single_Rxn_Violation_Masked_By_Source",
+    "real_bugs": 1,
+    "empty_bugs": 0,
+    "total_ode_neg_at_init_face": false,
+    "total_ode_neg_on_face": false
+  },
+  {
+    "biomodel": "BIOMD0000000464",
+    "model_id": "MODEL1302180003",
+    "category": "EmptySet_Missing_BC",
+    "real_bugs": 0,
+    "empty_bugs": 2,
+    "total_ode_neg_on_face": true
+  },
+  {
+    "biomodel": "BIOMD0000000465",
+    "model_id": "MODEL1302180004",
+    "category": "EmptySet_Missing_BC",
+    "real_bugs": 0,
+    "empty_bugs": 1,
+    "total_ode_neg_on_face": true
+  },
+  {
+    "biomodel": "BIOMD0000000466",
+    "model_id": "MODEL1302180005",
+    "category": "Total_ODE_Boundary_Violation",
+    "real_bugs": 3,
+    "empty_bugs": 1,
+    "total_ode_neg_at_init_face": true,
+    "total_ode_neg_on_face": true
+  },
+  {
+    "biomodel": "BIOMD0000000467",
+    "model_id": "MODEL1302180006",
+    "category": "EmptySet_Missing_BC",
+    "real_bugs": 0,
+    "empty_bugs": 1,
+    "total_ode_neg_on_face": true
+  },
+  {
+    "biomodel": "BIOMD0000000468",
+    "model_id": "MODEL1308190000",
+    "category": "Total_ODE_Boundary_Violation",
+    "real_bugs": 3,
+    "empty_bugs": 5,
+    "total_ode_neg_at_init_face": true,
+    "total_ode_neg_on_face": true
+  },
+  {
+    "biomodel": "BIOMD0000000483",
+    "model_id": "MODEL1308080008",
+    "category": "EmptySet_Missing_BC",
+    "real_bugs": 0,
+    "empty_bugs": 2,
+    "total_ode_neg_on_face": true
+  },
+  {
+    "biomodel": "BIOMD0000000485",
+    "model_id": "MODEL1308080005",
+    "category": "Total_ODE_Boundary_Violation",
+    "real_bugs": 1,
+    "empty_bugs": 0,
+    "total_ode_neg_at_init_face": true,
+    "total_ode_neg_on_face": true
+  },
+  {
+    "biomodel": "BIOMD0000000494",
+    "model_id": "MODEL1311220000",
+    "category": "EmptySet_Missing_BC",
+    "real_bugs": 0,
+    "empty_bugs": 1,
+    "total_ode_neg_on_face": true
+  },
+  {
+    "biomodel": "BIOMD0000000495",
+    "model_id": "MODEL1310130000",
+    "category": "Total_ODE_Boundary_Violation",
+    "real_bugs": 1,
+    "empty_bugs": 0,
+    "total_ode_neg_at_init_face": false,
+    "total_ode_neg_on_face": true
+  },
+  {
+    "biomodel": "BIOMD0000000540",
+    "model_id": "MODEL1406130000",
+    "category": "Total_ODE_Boundary_Violation",
+    "real_bugs": 6,
+    "empty_bugs": 0,
+    "total_ode_neg_at_init_face": true,
+    "total_ode_neg_on_face": true
+  },
+  {
+    "biomodel": "BIOMD0000000541",
+    "model_id": "MODEL1406130001",
+    "category": "Total_ODE_Boundary_Violation",
+    "real_bugs": 5,
+    "empty_bugs": 0,
+    "total_ode_neg_at_init_face": true,
+    "total_ode_neg_on_face": true
+  },
+  {
+    "biomodel": "BIOMD0000000552",
+    "model_id": "MODEL1410200001",
+    "category": "Single_Rxn_Violation_Masked_By_Source",
+    "real_bugs": 1,
+    "empty_bugs": 0,
+    "total_ode_neg_at_init_face": false,
+    "total_ode_neg_on_face": false
+  },
+  {
+    "biomodel": "BIOMD0000000553",
+    "model_id": "MODEL1410200000",
+    "category": "Single_Rxn_Violation_Masked_By_Source",
+    "real_bugs": 1,
+    "empty_bugs": 0,
+    "total_ode_neg_at_init_face": false,
+    "total_ode_neg_on_face": false
+  },
+  {
+    "biomodel": "BIOMD0000000569",
+    "model_id": "MODEL1407160000",
+    "category": "Total_ODE_Boundary_Violation",
+    "real_bugs": 1,
+    "empty_bugs": 0,
+    "total_ode_neg_at_init_face": false,
+    "total_ode_neg_on_face": true
+  },
+  {
+    "biomodel": "BIOMD0000000579",
+    "model_id": "MODEL1507210000",
+    "category": "Total_ODE_Boundary_Violation",
+    "real_bugs": 87,
+    "empty_bugs": 0,
+    "total_ode_neg_at_init_face": true,
+    "total_ode_neg_on_face": true
+  },
+  {
+    "biomodel": "BIOMD0000000596",
+    "model_id": "Philipson2015___Innate_immune_response_modulated_by_NLRX1",
+    "category": "Total_ODE_Boundary_Violation",
+    "real_bugs": 3,
+    "empty_bugs": 0,
+    "total_ode_neg_at_init_face": true,
+    "total_ode_neg_on_face": true
+  },
+  {
+    "biomodel": "BIOMD0000000608",
+    "model_id": "MODEL1603310000",
+    "category": "Total_ODE_Boundary_Violation",
+    "real_bugs": 5,
+    "empty_bugs": 0,
+    "total_ode_neg_at_init_face": false,
+    "total_ode_neg_on_face": true
+  },
+  {
+    "biomodel": "BIOMD0000000627",
+    "model_id": "Brain_Energy_Metabolism_with_PPP",
+    "category": "Total_ODE_Boundary_Violation",
+    "real_bugs": 2,
+    "empty_bugs": 0,
+    "total_ode_neg_at_init_face": false,
+    "total_ode_neg_on_face": true
+  },
+  {
+    "biomodel": "BIOMD0000000648",
+    "model_id": "Padala2017__ERK__PI3K_Akt_and_Wnt_signalling_network__normal",
+    "category": "Total_ODE_Boundary_Violation",
+    "real_bugs": 1,
+    "empty_bugs": 2,
+    "total_ode_neg_at_init_face": true,
+    "total_ode_neg_on_face": true
+  },
+  {
+    "biomodel": "BIOMD0000000652",
+    "model_id": "Padala2017__ERK__PI3K_Akt_and_Wnt_signalling_network__normal",
+    "category": "Total_ODE_Boundary_Violation",
+    "real_bugs": 1,
+    "empty_bugs": 2,
+    "total_ode_neg_at_init_face": true,
+    "total_ode_neg_on_face": true
+  },
+  {
+    "biomodel": "BIOMD0000000653",
+    "model_id": "Padala2017__ERK__PI3K_Akt_and_Wnt_signalling_network__normal",
+    "category": "Total_ODE_Boundary_Violation",
+    "real_bugs": 1,
+    "empty_bugs": 2,
+    "total_ode_neg_at_init_face": true,
+    "total_ode_neg_on_face": true
+  },
+  {
+    "biomodel": "BIOMD0000000654",
+    "model_id": "Padala2017__ERK__PI3K_Akt_and_Wnt_signalling_network__Ras_mutated",
+    "category": "Total_ODE_Boundary_Violation",
+    "real_bugs": 1,
+    "empty_bugs": 2,
+    "total_ode_neg_at_init_face": true,
+    "total_ode_neg_on_face": true
+  },
+  {
+    "biomodel": "BIOMD0000000655",
+    "model_id": "Padala2017__ERK__PI3K_Akt_and_Wnt_signalling_network__PTEN_mutation",
+    "category": "Total_ODE_Boundary_Violation",
+    "real_bugs": 1,
+    "empty_bugs": 2,
+    "total_ode_neg_at_init_face": true,
+    "total_ode_neg_on_face": true
+  },
+  {
+    "biomodel": "BIOMD0000000656",
+    "model_id": "Padala2017__ERK__PI3K_Akt_and_Wnt_signalling_network__EGFR_overexpression",
+    "category": "Total_ODE_Boundary_Violation",
+    "real_bugs": 1,
+    "empty_bugs": 2,
+    "total_ode_neg_at_init_face": true,
+    "total_ode_neg_on_face": true
+  },
+  {
+    "biomodel": "BIOMD0000000718",
+    "model_id": "Li2008___Caulobacter_Cell_Cycle",
+    "category": "Total_ODE_Boundary_Violation",
+    "real_bugs": 1,
+    "empty_bugs": 0,
+    "total_ode_neg_at_init_face": true,
+    "total_ode_neg_on_face": true
+  },
+  {
+    "biomodel": "BIOMD0000000721",
+    "model_id": "New_Model",
+    "category": "Total_ODE_Boundary_Violation",
+    "real_bugs": 1,
+    "empty_bugs": 0,
+    "total_ode_neg_at_init_face": false,
+    "total_ode_neg_on_face": true
+  },
+  {
+    "biomodel": "BIOMD0000000728",
+    "model_id": "Norel1990___MPF_and_Cyclin_Oscillations",
+    "category": "Total_ODE_Boundary_Violation",
+    "real_bugs": 1,
+    "empty_bugs": 0,
+    "total_ode_neg_at_init_face": false,
+    "total_ode_neg_on_face": true
+  },
+  {
+    "biomodel": "BIOMD0000000730",
+    "model_id": "Gerard2009",
+    "category": "Single_Rxn_Violation_Masked_By_Source",
+    "real_bugs": 1,
+    "empty_bugs": 0,
+    "total_ode_neg_at_init_face": false,
+    "total_ode_neg_on_face": false
+  },
+  {
+    "biomodel": "BIOMD0000000745",
+    "model_id": "Jarrett2018___trastuzumab_induced_immune_response_in_murine_HER2__breast_cancer_model_1",
+    "category": "Total_ODE_Boundary_Violation",
+    "real_bugs": 1,
+    "empty_bugs": 0,
+    "total_ode_neg_at_init_face": false,
+    "total_ode_neg_on_face": true
+  },
+  {
+    "biomodel": "BIOMD0000000758",
+    "model_id": "Babbs2012___immunotherapy",
+    "category": "Total_ODE_Boundary_Violation",
+    "real_bugs": 1,
+    "empty_bugs": 0,
+    "total_ode_neg_at_init_face": true,
+    "total_ode_neg_on_face": true
+  },
+  {
+    "biomodel": "BIOMD0000000760",
+    "model_id": "Feizabadi2011_1___immunodeficiency_in_cancer_core_model",
+    "category": "Total_ODE_Boundary_Violation",
+    "real_bugs": 1,
+    "empty_bugs": 0,
+    "total_ode_neg_at_init_face": true,
+    "total_ode_neg_on_face": true
+  },
+  {
+    "biomodel": "BIOMD0000000772",
+    "model_id": "Wang2019 - A mathematical model of oncolytic virotherapy with time delay",
+    "category": "Single_Rxn_Violation_Masked_By_Source",
+    "real_bugs": 1,
+    "empty_bugs": 0,
+    "total_ode_neg_at_init_face": false,
+    "total_ode_neg_on_face": false
+  },
+  {
+    "biomodel": "BIOMD0000000785",
+    "model_id": "Sotolongo_Costa2003___Behavior_of_tumors_under_nonstationary_therapy",
+    "category": "Total_ODE_Boundary_Violation",
+    "real_bugs": 1,
+    "empty_bugs": 0,
+    "total_ode_neg_at_init_face": true,
+    "total_ode_neg_on_face": true
+  },
+  {
+    "biomodel": "BIOMD0000000834",
+    "model_id": "Verma2016___Ca_2___Signal_Propagation_Along_Hepatocyte_Cords",
+    "category": "Total_ODE_Boundary_Violation",
+    "real_bugs": 15,
+    "empty_bugs": 0,
+    "total_ode_neg_at_init_face": true,
+    "total_ode_neg_on_face": true
+  },
+  {
+    "biomodel": "BIOMD0000000837",
+    "model_id": "Hanson2016___Toxicity_Management_in_CAR_T_cell_therapy_for_B_ALL",
+    "category": "Single_Rxn_Violation_Masked_By_Source",
+    "real_bugs": 1,
+    "empty_bugs": 0,
+    "total_ode_neg_at_init_face": false,
+    "total_ode_neg_on_face": false
+  },
+  {
+    "biomodel": "BIOMD0000000878",
+    "model_id": "Lenbury2001_InsulinKineticsModel_A",
+    "category": "Total_ODE_Boundary_Violation",
+    "real_bugs": 1,
+    "empty_bugs": 0,
+    "total_ode_neg_at_init_face": true,
+    "total_ode_neg_on_face": true
+  },
+  {
+    "biomodel": "BIOMD0000000895",
+    "model_id": "Schokker2013___A_mathematical_model_representing_cellular_immune_development_and_response_to_Salmonella_of_chicken_intestinal_tissue",
+    "category": "Total_ODE_Boundary_Violation",
+    "real_bugs": 1,
+    "empty_bugs": 0,
+    "total_ode_neg_at_init_face": true,
+    "total_ode_neg_on_face": true
+  },
+  {
+    "biomodel": "BIOMD0000000902",
+    "model_id": "Wang2019 - A mathematical model of oncolytic virotherapy with time delay",
+    "category": "Single_Rxn_Violation_Masked_By_Source",
+    "real_bugs": 1,
+    "empty_bugs": 0,
+    "total_ode_neg_at_init_face": false,
+    "total_ode_neg_on_face": false
+  }
+]
