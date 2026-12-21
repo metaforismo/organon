@@ -15,11 +15,22 @@ import pathlib
 import urllib.request
 
 
-def fetch_one(idx: int, out_dir: pathlib.Path) -> dict | None:
+def fetch_one(idx: int, out_dir: pathlib.Path, resume: bool = False) -> dict | None:
     mid = f"BIOMD{idx:010d}"
+    dest = out_dir / f"{mid}.xml"
+    if resume and dest.exists() and dest.stat().st_size > 100:
+        xml_bytes = dest.read_bytes()
+        if b"<sbml" in xml_bytes[:4096]:
+            return {
+                "biomodel_id": mid,
+                "title": mid,
+                "filename": f"{mid}.xml",
+                "bytes": len(xml_bytes),
+                "sha256": hashlib.sha256(xml_bytes).hexdigest(),
+            }
     meta_url = f"https://www.ebi.ac.uk/biomodels/{mid}?format=json"
     try:
-        req = urllib.request.Request(meta_url, headers={"User-Agent": "organon-audit/0.9"})
+        req = urllib.request.Request(meta_url, headers={"User-Agent": "organon-audit/1.2"})
         with urllib.request.urlopen(req, timeout=20) as r:
             meta = json.loads(r.read().decode())
         main_files = meta.get("files", {}).get("main", [])
@@ -27,12 +38,11 @@ def fetch_one(idx: int, out_dir: pathlib.Path) -> dict | None:
             return None
         fname = main_files[0].get("name") or f"{mid}_url.xml"
         dl_url = f"https://www.ebi.ac.uk/biomodels/model/download/{mid}?filename={fname}"
-        req2 = urllib.request.Request(dl_url, headers={"User-Agent": "organon-audit/0.9"})
+        req2 = urllib.request.Request(dl_url, headers={"User-Agent": "organon-audit/1.2"})
         with urllib.request.urlopen(req2, timeout=25) as r2:
             xml_bytes = r2.read()
-        if b"<sbml" not in xml_bytes[:2048]:
+        if b"<sbml" not in xml_bytes[:4096]:
             return None
-        dest = out_dir / f"{mid}.xml"
         dest.write_bytes(xml_bytes)
         return {
             "biomodel_id": mid,
@@ -51,20 +61,22 @@ def main() -> None:
     ap.add_argument("--max-id", type=int, default=160)
     ap.add_argument("--out-dir", type=pathlib.Path, required=True)
     ap.add_argument("--manifest", type=pathlib.Path, default=None)
-    ap.add_argument("--workers", type=int, default=12)
+    ap.add_argument("--workers", type=int, default=16)
+    ap.add_argument("--resume", action="store_true")
     args = ap.parse_args()
 
     args.out_dir.mkdir(parents=True, exist_ok=True)
     results = []
     with concurrent.futures.ThreadPoolExecutor(max_workers=args.workers) as ex:
-        futs = [ex.submit(fetch_one, i, args.out_dir) for i in range(1, args.max_id + 1)]
+        futs = [ex.submit(fetch_one, i, args.out_dir, args.resume) for i in range(1, args.max_id + 1)]
         for fut in concurrent.futures.as_completed(futs):
             rec = fut.result()
             if rec is not None:
                 results.append(rec)
 
     results.sort(key=lambda r: r["biomodel_id"])
-    results = results[: args.count]
+    if args.count > 0:
+        results = results[: args.count]
     # Keep only the selected `count` XML files in out_dir
     keep = {f"{r['biomodel_id']}.xml" for r in results}
     for p in args.out_dir.glob("BIOMD*.xml"):

@@ -8,6 +8,7 @@ use organon_cegis::{
     physics_cegis::{synthesize_dimensional_physics_correction, PhysicalQuantitySpec},
     synthesize_minimal_mechanism_repairs, ObservedPhenomenon,
 };
+use organon_cellml::{audit_cellml_dimensions, parse_cellml};
 use organon_cert::{
     parse_expr_q, verify_bundle_independent, CertExprQ, CertIntervalQ, CertPicardStep, CertPolyQ,
     CertificatePayload, OrganonBundle,
@@ -29,7 +30,8 @@ use organon_oed::{design_optimal_falsification_experiment, ExperimentCandidate};
 use organon_sbml::parse_sbml;
 use organon_sos::{
     add_scaled_poly_rat, cbf_safety_poly_rat, neg_lyapunov_derivative_rat, poly_rat_to_int,
-    synthesize_global_sos, synthesize_s_procedure_sos, PolyInt, PolyRat,
+    synthesize_auto_s_procedure_sos, synthesize_global_sos, synthesize_s_procedure_sos, PolyInt,
+    PolyRat,
 };
 use organon_sym::{
     audit_boundary_positivity, compute_thomas_witness,
@@ -387,6 +389,19 @@ fn dispatch_tool(name: &str, args: &Value, runtime: &OrganonAgentRuntime) -> Res
                     "regimes_verified": compiled.regimes_verified,
                     "certificates_verified": compiled.certificates.len(),
                     "blake3_hashes": compiled.certificates.iter().map(|c| &c.content_blake3).collect::<Vec<_>>()
+                }));
+            }
+            if path.ends_with(".cellml") {
+                let cmodel = parse_cellml(&text).map_err(|e| e.to_string())?;
+                let dim_diags = audit_cellml_dimensions(&cmodel);
+                return Ok(json!({
+                    "format": "cellml",
+                    "model_id": cmodel.name,
+                    "variables_count": cmodel.variables.len(),
+                    "odes_count": cmodel.odes.len(),
+                    "algebraic_rules_count": cmodel.algebraic.len(),
+                    "state_variables": cmodel.odes.iter().map(|o| &o.state_var).collect::<Vec<_>>(),
+                    "dimensional_diagnostics": dim_diags
                 }));
             }
             let model = parse_sbml(&text).map_err(|e| format!("SBML error: {}", e))?;
@@ -1181,7 +1196,17 @@ fn dispatch_tool(name: &str, args: &Value, runtime: &OrganonAgentRuntime) -> Res
                 }
             };
 
-            let res = if let Some(cs) = args.get("constraints").and_then(|v| v.as_array()) {
+            let res = if let Some(ac) = args.get("auto_constraint") {
+                let g_r = parse_poly_rat(ac)?;
+                let (g_int, _) = poly_rat_to_int(&g_r);
+                synthesize_auto_s_procedure_sos(
+                    &model_id,
+                    &target_int,
+                    &g_int,
+                    &runtime.tcb_hash,
+                    max_iters,
+                )?
+            } else if let Some(cs) = args.get("constraints").and_then(|v| v.as_array()) {
                 let mut pairs: Vec<(PolyInt, BigInt)> = Vec::new();
                 for item in cs {
                     let g_r = parse_poly_rat(item.get("poly").ok_or("constraint missing poly")?)?;

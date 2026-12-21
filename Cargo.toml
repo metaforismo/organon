@@ -4,6 +4,7 @@ members = [
     "crates/organon-ir",
     "crates/organon-numerics",
     "crates/organon-sbml",
+    "crates/organon-cellml",
     "crates/organon-sym",
     "crates/organon-thermo",
     "crates/organon-certgen",
@@ -20,7 +21,7 @@ members = [
 ]
 
 [workspace.package]
-version = "1.1.0"
+version = "1.2.0"
 edition = "2021"
 license = "Apache-2.0"
 

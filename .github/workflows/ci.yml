@@ -30,7 +30,7 @@ jobs:
         run: find lean/src/OrganonKernel -type f -name '*.lean' | sort | xargs sha256sum | sha256sum
 
   rust-and-redteam:
-    name: Rust 16-Crate Workspace, Clippy, 36/36 Red-Team & WASM
+    name: Rust 17-Crate Workspace, Clippy, 36/36 Red-Team & WASM
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -86,9 +86,11 @@ jobs:
             --lean-dir lean
           ./target/release/organon verify-cert /tmp/biophys.orgnc
           ./target/release/organon export-antt /tmp/biophys.orgnc > /tmp/biophys.antt
-      - name: Run Discovery, Noisy Time-Series E2E, Organon-Bench v1.0 (200/200), organon_gym SDK & 24/24 Rattle Mutation Audit
+      - name: Run Discovery, CellML Lean 4 E2E, Noisy Time-Series E2E, Organon-Bench v1.0 (200/200), organon_gym SDK & 30/30 Rattle Mutation Audit
         run: |
           export PATH="$HOME/.elan/bin:$PATH"
+          ./target/release/organon cellml demos/cellml/noble_cardiac_1962.cellml --steps 6 --step-h 1/50 --grid-den 1000 --emit-cert /tmp/noble.orgnc --emit-lean /tmp/noble.lean --run-lean-check
+          ./target/release/organon verify-cert /tmp/noble.orgnc
           python3 demos/discovery/run_discovery_demo.py
           python3 demos/discovery/run_noisy_timeseries_e2e.py
           python3 scripts/eval_organon_bench.py

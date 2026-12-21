@@ -143,6 +143,11 @@ pub enum CertificatePayload {
         risk_delta: String,
         falsified_regime_id: String,
     },
+    FwerUnionBound {
+        deltas: Vec<String>,
+        alpha: String,
+        experiment_ids: Vec<String>,
+    },
 }
 
 impl OrganonBundle {
@@ -527,6 +532,27 @@ pub fn verify_bundle_independent(bundle: &OrganonBundle) -> Result<(), String> {
             }
             Ok(())
         }
+        CertificatePayload::FwerUnionBound { deltas, alpha, .. } => {
+            let alpha_q = parse_rat(alpha)?;
+            if alpha_q.is_negative() || alpha_q > BigRational::from_integer(BigInt::from(1)) {
+                return Err(format!("INVALID_FWER_ALPHA: {}", alpha));
+            }
+            let mut sum = BigRational::zero();
+            for (idx, d_str) in deltas.iter().enumerate() {
+                let dq = parse_rat(d_str)?;
+                if dq.is_negative() {
+                    return Err(format!("NEGATIVE_FWER_DELTA at {}: {}", idx, d_str));
+                }
+                sum += dq;
+            }
+            if sum > alpha_q {
+                return Err(format!(
+                    "FWER_BUDGET_EXCEEDED: sum={} > alpha={}",
+                    sum, alpha_q
+                ));
+            }
+            Ok(())
+        }
     }
 }
 
@@ -894,5 +920,30 @@ mod tests {
             "Unexpected error: {}",
             err
         );
+
+        // 5. FWER Union Bound certificate (valid & over-budget rejection)
+        let fwer_ok = OrganonBundle::seal(
+            "multi_assay_fwer".into(),
+            "tcb_demo".into(),
+            CertificatePayload::FwerUnionBound {
+                deltas: vec!["1/100".into(), "1/100".into(), "1/50".into()],
+                alpha: "1/20".into(),
+                experiment_ids: vec!["assay_A".into(), "assay_B".into(), "assay_C".into()],
+            },
+        );
+        assert!(verify_bundle_independent(&fwer_ok).is_ok());
+
+        let fwer_over = OrganonBundle::seal(
+            "multi_assay_fwer_over".into(),
+            "tcb_demo".into(),
+            CertificatePayload::FwerUnionBound {
+                deltas: vec!["3/100".into(), "3/100".into()],
+                alpha: "1/20".into(),
+                experiment_ids: vec!["assay_A".into(), "assay_B".into()],
+            },
+        );
+        assert!(verify_bundle_independent(&fwer_over)
+            .unwrap_err()
+            .contains("FWER_BUDGET_EXCEEDED"));
     }
 }

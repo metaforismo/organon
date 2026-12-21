@@ -3,7 +3,7 @@
   "total_tasks": 200,
   "reference_passed": 200,
   "reference_pass_rate_pct": 100.0,
-  "elapsed_s": 0.199,
+  "elapsed_s": 0.515,
   "by_category": {
     "SOS_POTENTIAL": {
       "total": 20,

@@ -1029,6 +1029,59 @@ pub fn synthesize_s_procedure_sos(
     })
 }
 
+/// Automatic S-procedure / Putinar scalar multiplier synthesizer:
+/// Given `target(x)` and a single semialgebraic constraint `g(x) >= 0` (e.g., Region-of-Attraction
+/// level set `rho - V(x) >= 0` or Control Barrier Function safe set `h(x) >= 0`), automatically
+/// searches exact positive rational multipliers `lambda = p/q > 0` such that
+/// `q * target(x) - p * g(x)` is globally SOS, emitting a verified `.orgnc` + Lean 4 certificate!
+pub fn synthesize_auto_s_procedure_sos(
+    model_id: &str,
+    target_in: &PolyInt,
+    constraint_g: &PolyInt,
+    tcb_hash: &str,
+    max_iters: usize,
+) -> Result<SosSynthesisResult, String> {
+    // 1. First try global SOS (lambda = 0)
+    if let Ok(res) = synthesize_global_sos(model_id, target_in, tcb_hash, max_iters) {
+        return Ok(res);
+    }
+    // 2. Search compact rational multipliers `p / q` (clean small integers first for fast Lean `decide`)
+    let candidates: &[(i64, i64)] = &[
+        (1, 1),
+        (1, 2),
+        (2, 1),
+        (1, 4),
+        (3, 2),
+        (3, 1),
+        (4, 1),
+        (1, 8),
+        (5, 2),
+        (6, 1),
+        (8, 1),
+        (12, 1),
+        (16, 1),
+        (1, 16),
+    ];
+    for &(p, q) in candidates {
+        let q_bi = BigInt::from(q);
+        let p_bi = BigInt::from(p);
+        let scaled_target: PolyInt = target_in
+            .iter()
+            .map(|(m, c)| (m.clone(), c * &q_bi))
+            .collect();
+        if let Ok(res) = synthesize_s_procedure_sos(
+            model_id,
+            &scaled_target,
+            &[(constraint_g.clone(), p_bi)],
+            tcb_hash,
+            max_iters,
+        ) {
+            return Ok(res);
+        }
+    }
+    Err("Automatic S-procedure search found no valid rational multiplier lambda >= 0".to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1184,5 +1237,26 @@ mod tests {
             exact_pivoted_ldlt(&indefinite).is_err(),
             "exact_pivoted_ldlt MUST reject negative diagonal pivots directly"
         );
+    }
+
+    #[test]
+    fn auto_s_procedure_certifies_obstacle_cbf_without_manual_multiplier() {
+        // Prove `2(x^2 + y^2 - 1) + (x^2 + y^2) >= 0` on `g(x,y) = x^2 + y^2 - 1 >= 0`
+        // i.e. target = 3 x^2 + 3 y^2 - 2 (negative at origin, >= 0 on g >= 0 via lambda = 2)
+        let target: PolyInt = vec![
+            (vec![(0, 2)], BigInt::from(3)),
+            (vec![(1, 2)], BigInt::from(3)),
+            (vec![], BigInt::from(-2)),
+        ];
+        let g: PolyInt = vec![
+            (vec![(0, 2)], BigInt::from(1)),
+            (vec![(1, 2)], BigInt::from(1)),
+            (vec![], BigInt::from(-1)),
+        ];
+        let cert =
+            synthesize_auto_s_procedure_sos("auto_obstacle_cbf", &target, &g, "tcb_test", 600)
+                .expect("auto S-procedure must discover valid multiplier");
+        assert!(verify_bundle_independent(&cert.bundle).is_ok());
+        assert!(cert.lean_source.contains("ineqTerms"));
     }
 }

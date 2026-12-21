@@ -281,60 +281,59 @@ impl RationalInterval {
         Self { lo, hi }
     }
 
-    /// Degree-7 Taylor-Lagrange enclosure of `sin(x)` matching `OrganonKernel` bit-for-bit.
+    /// Degree-7 Taylor-Lagrange enclosure of `sin(x)` in depth-3 Estrin form matching `OrganonKernel` bit-for-bit.
     pub fn sin_taylor7(&self) -> Self {
-        let c3 = Self::point(BigRational::new(BigInt::from(-1), BigInt::from(6)));
-        let c5 = Self::point(BigRational::new(BigInt::from(1), BigInt::from(120)));
-        let c7 = Self::point(BigRational::new(BigInt::from(-1), BigInt::from(5040)));
-        let poly = self
-            .add(&c3.mul(&self.pow(3)))
-            .add(&c5.mul(&self.pow(5)).add(&c7.mul(&self.pow(7))));
+        let u = self.mul(self);
+        let u2 = u.mul(&u);
+        let lo_part = Self::point(BigRational::one())
+            .add(&Self::point(BigRational::new(BigInt::from(-1), BigInt::from(6))).mul(&u));
+        let hi_part = Self::point(BigRational::new(BigInt::one(), BigInt::from(120)))
+            .add(&Self::point(BigRational::new(BigInt::from(-1), BigInt::from(5040))).mul(&u));
+        let poly = self.mul(&lo_part.add(&u2.mul(&hi_part)));
         let m = self.abs_max();
         let rem = m.pow(9) * BigRational::new(BigInt::one(), BigInt::from(362_880));
         poly.expand(&rem).clamp_unit()
     }
 
-    /// Degree-8 Taylor-Lagrange enclosure of `cos(x)` matching `OrganonKernel` bit-for-bit.
+    /// Degree-8 Taylor-Lagrange enclosure of `cos(x)` in depth-3 Estrin form matching `OrganonKernel` bit-for-bit.
     pub fn cos_taylor8(&self) -> Self {
-        let t0 = Self::point(BigRational::one());
-        let c2 = Self::point(BigRational::new(BigInt::from(-1), BigInt::from(2)));
-        let c4 = Self::point(BigRational::new(BigInt::from(1), BigInt::from(24)));
-        let c6 = Self::point(BigRational::new(BigInt::from(-1), BigInt::from(720)));
-        let c8 = Self::point(BigRational::new(BigInt::from(1), BigInt::from(40_320)));
-        let poly = t0
-            .add(&c2.mul(&self.pow(2)))
-            .add(&c4.mul(&self.pow(4)).add(&c6.mul(&self.pow(6))))
-            .add(&c8.mul(&self.pow(8)));
+        let u = self.mul(self);
+        let u2 = u.mul(&u);
+        let lo_part = Self::point(BigRational::one())
+            .add(&Self::point(BigRational::new(BigInt::from(-1), BigInt::from(2))).mul(&u));
+        let hi_part = Self::point(BigRational::new(BigInt::one(), BigInt::from(24)))
+            .add(&Self::point(BigRational::new(BigInt::from(-1), BigInt::from(720))).mul(&u))
+            .add(&Self::point(BigRational::new(BigInt::one(), BigInt::from(40_320))).mul(&u2));
+        let poly = lo_part.add(&u2.mul(&hi_part));
         let m = self.abs_max();
         let rem = m.pow(10) * BigRational::new(BigInt::one(), BigInt::from(3_628_800));
         poly.expand(&rem).clamp_unit()
     }
 
-    /// Degree-6 Taylor-Lagrange enclosure of `exp(x)` matching `OrganonKernel` bit-for-bit.
+    /// Degree-6 Taylor-Lagrange enclosure of `exp(x)` in depth-3 Estrin form matching `OrganonKernel` bit-for-bit.
     pub fn exp_taylor6(&self) -> Self {
-        let t0 = Self::point(BigRational::one());
-        let c2 = Self::point(BigRational::new(BigInt::one(), BigInt::from(2)));
-        let c3 = Self::point(BigRational::new(BigInt::one(), BigInt::from(6)));
-        let c4 = Self::point(BigRational::new(BigInt::one(), BigInt::from(24)));
-        let c5 = Self::point(BigRational::new(BigInt::one(), BigInt::from(120)));
-        let c6 = Self::point(BigRational::new(BigInt::one(), BigInt::from(720)));
-        let poly = t0
+        let u = self.mul(self);
+        let u3 = self.mul(&u);
+        let lo_part = Self::point(BigRational::one())
             .add(self)
-            .add(&c2.mul(&self.pow(2)).add(&c3.mul(&self.pow(3))))
+            .add(&Self::point(BigRational::new(BigInt::one(), BigInt::from(2))).mul(&u));
+        let hi_part = Self::point(BigRational::new(BigInt::one(), BigInt::from(6)))
+            .add(&Self::point(BigRational::new(BigInt::one(), BigInt::from(24))).mul(self))
             .add(
-                &c4.mul(&self.pow(4))
-                    .add(&c5.mul(&self.pow(5)))
-                    .add(&c6.mul(&self.pow(6))),
+                &Self::point(BigRational::new(BigInt::one(), BigInt::from(120)))
+                    .mul(&u)
+                    .add(&Self::point(BigRational::new(BigInt::one(), BigInt::from(720))).mul(&u3)),
             );
+        let poly = lo_part.add(&u3.mul(&hi_part));
         let m = self.abs_max();
-        let u = if self.hi <= BigRational::zero() {
+        let u_b = if self.hi <= BigRational::zero() {
             BigRational::one()
         } else {
             let k_big = self.hi.numer() / self.hi.denom() + BigInt::one();
             let k = u32::try_from(&k_big).unwrap_or(16).min(32);
             BigRational::from_integer(BigInt::from(3).pow(k))
         };
-        let rem = u * m.pow(7) * BigRational::new(BigInt::one(), BigInt::from(5040));
+        let rem = u_b * m.pow(7) * BigRational::new(BigInt::one(), BigInt::from(5040));
         poly.expand(&rem)
     }
 }
@@ -838,5 +837,16 @@ mod tests {
             BigRational::from_integer(1.into()),
         );
         assert!(bad.inv().is_err());
+
+        // Estrin exp_taylor6([1,1]) MUST enclose exact e = 2.718281828... (fails if Lagrange remainder is dropped!)
+        let e_box = RationalInterval::point(BigRational::one()).exp_taylor6();
+        let e_lo_ref = BigRational::new(BigInt::from(27_182_818), BigInt::from(10_000_000));
+        let e_hi_ref = BigRational::new(BigInt::from(27_182_819), BigInt::from(10_000_000));
+        assert!(
+            e_box.lo <= e_lo_ref && e_hi_ref <= e_box.hi,
+            "exp_taylor6([1,1]) must rigorously contain Euler's number e; got [{}, {}]",
+            e_box.lo,
+            e_box.hi
+        );
     }
 }

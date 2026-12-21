@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Hodgkin-Huxley (1952) Squid Giant Axon Reduced Gating Model (CellML 1.0)
+     Demonstrates transcendental exp() gating kinetics & exact SI dimensional verification in Organon. -->
+<model name="hodgkin_huxley_1952" xmlns="http://www.cellml.org/cellml/1.0#">
+  <units name="per_second"><unit units="second" exponent="-1"/></units>
+  <component name="membrane">
+    <variable name="t" units="second"/>
+    <variable name="V" units="dimensionless" initial_value="0.1"/>
+    <variable name="n" units="dimensionless" initial_value="0.32"/>
+    <variable name="alpha_n" units="per_second"/>
+    <variable name="beta_n" units="per_second"/>
+    <variable name="k_rate" units="per_second" initial_value="1"/>
+    <variable name="I_ext" units="per_second" initial_value="0.5"/>
+    <math xmlns="http://www.w3.org/1998/Math/MathML">
+      <apply><eq/>
+        <ci>alpha_n</ci>
+        <apply><times/><ci>k_rate</ci><apply><exp/><apply><minus/><ci>V</ci></apply></apply></apply>
+      </apply>
+      <apply><eq/>
+        <ci>beta_n</ci>
+        <apply><times/><cn>0.125</cn><ci>k_rate</ci><apply><exp/><apply><times/><cn>-0.25</cn><ci>V</ci></apply></apply></apply>
+      </apply>
+      <apply><eq/>
+        <apply><diff/><bvar><ci>t</ci></bvar><ci>V</ci></apply>
+        <apply><minus/><ci>I_ext</ci><apply><times/><ci>k_rate</ci><apply><power/><ci>n</ci><cn>4</cn></apply><ci>V</ci></apply></apply>
+      </apply>
+      <apply><eq/>
+        <apply><diff/><bvar><ci>t</ci></bvar><ci>n</ci></apply>
+        <apply><minus/>
+          <apply><times/><ci>alpha_n</ci><apply><minus/><cn>1</cn><ci>n</ci></apply></apply>
+          <apply><times/><ci>beta_n</ci><ci>n</ci></apply>
+        </apply>
+      </apply>
+    </math>
+  </component>
+</model>

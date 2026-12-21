@@ -667,27 +667,38 @@ private theorem zero_le_powRat {x : ExactRat} (hx : ExactRat.zero ≤ x) :
   | 0 => by simp only [powRat]; decide
   | k + 1 => ExactRat.zero_le_mul hx (zero_le_powRat hx k)
 
-/-- Degree-7 Taylor polynomial for `sin(x)`: `x - x³/6 + x⁵/120 - x⁷/5040` with Lagrange remainder `|x|⁹ / 362880`. -/
+/-- Exact scaling of an interval by a nonnegative constant `c ≥ 0` (zero branching in kernel WHNF). -/
+def scaleIntervalPos (c : ExactRat) (hc : ExactRat.zero ≤ c) (A : IntervalQ) : IntervalQ :=
+  ⟨ExactRat.mul c A.lo, ExactRat.mul c A.hi, ExactRat.mul_le_mul_of_nonneg_left hc A.valid⟩
+
+/-- Exact scaling of an interval by a nonpositive constant `c ≤ 0` (zero branching in kernel WHNF). -/
+def scaleIntervalNeg (c : ExactRat) (hc : c ≤ ExactRat.zero) (A : IntervalQ) : IntervalQ :=
+  ⟨ExactRat.mul c A.hi, ExactRat.mul c A.lo, ExactRat.mul_le_mul_of_nonpos_left hc A.valid⟩
+
+/-- Degree-7 Taylor polynomial for `sin(x)` in depth-3 Estrin form
+    `x · ((1 - x²/6) + x⁴ · (1/120 - x²/5040))` with Lagrange remainder `|x|⁹ / 362880`. -/
 def sinTaylor7 (I : IntervalQ) : IntervalQ :=
-  let x1 := I
-  let x3 := mulInterval (pointInterval ⟨-1, 6, by decide⟩) (powInterval I 3)
-  let x5 := mulInterval (pointInterval ⟨1, 120, by decide⟩) (powInterval I 5)
-  let x7 := mulInterval (pointInterval ⟨-1, 5040, by decide⟩) (powInterval I 7)
-  let polyIv := addInterval (addInterval x1 x3) (addInterval x5 x7)
+  let u := mulInterval I I
+  let u2 := mulInterval u u
+  let loPart := addInterval (pointInterval ExactRat.one) (scaleIntervalNeg ⟨-1, 6, by decide⟩ (by decide) u)
+  let hiPart := addInterval (pointInterval ⟨1, 120, by decide⟩) (scaleIntervalNeg ⟨-1, 5040, by decide⟩ (by decide) u)
+  let polyIv := mulInterval I (addInterval loPart (mulInterval u2 hiPart))
   let m := absMaxInterval I
   let rem := ExactRat.mul (powRat m 9) ⟨1, 362880, by decide⟩
   let hRem : ExactRat.zero ≤ rem :=
     ExactRat.zero_le_mul (zero_le_powRat (zero_le_absMaxInterval I) 9) (by decide)
   clampUnitInterval (expandInterval polyIv rem hRem)
 
-/-- Degree-8 Taylor polynomial for `cos(x)`: `1 - x²/2 + x⁴/24 - x⁶/720 + x⁸/40320` with Lagrange remainder `|x|¹⁰ / 3628800`. -/
+/-- Degree-8 Taylor polynomial for `cos(x)` in depth-3 Estrin form
+    `(1 - x²/2) + x⁴ · (1/24 - x²/720 + x⁴/40320)` with Lagrange remainder `|x|¹⁰ / 3628800`. -/
 def cosTaylor8 (I : IntervalQ) : IntervalQ :=
-  let x0 := pointInterval ExactRat.one
-  let x2 := mulInterval (pointInterval ⟨-1, 2, by decide⟩) (powInterval I 2)
-  let x4 := mulInterval (pointInterval ⟨1, 24, by decide⟩) (powInterval I 4)
-  let x6 := mulInterval (pointInterval ⟨-1, 720, by decide⟩) (powInterval I 6)
-  let x8 := mulInterval (pointInterval ⟨1, 40320, by decide⟩) (powInterval I 8)
-  let polyIv := addInterval (addInterval (addInterval x0 x2) (addInterval x4 x6)) x8
+  let u := mulInterval I I
+  let u2 := mulInterval u u
+  let loPart := addInterval (pointInterval ExactRat.one) (scaleIntervalNeg ⟨-1, 2, by decide⟩ (by decide) u)
+  let hiPart := addInterval
+    (addInterval (pointInterval ⟨1, 24, by decide⟩) (scaleIntervalNeg ⟨-1, 720, by decide⟩ (by decide) u))
+    (scaleIntervalPos ⟨1, 40320, by decide⟩ (by decide) u2)
+  let polyIv := addInterval loPart (mulInterval u2 hiPart)
   let m := absMaxInterval I
   let rem := ExactRat.mul (powRat m 10) ⟨1, 3628800, by decide⟩
   let hRem : ExactRat.zero ≤ rem :=
@@ -708,20 +719,22 @@ theorem zero_le_expUpperBound (hi : ExactRat) : ExactRat.zero ≤ expUpperBound 
   · simp only [h, ↓reduceIte]
     exact zero_le_powRat (by decide) _
 
-/-- Degree-6 Taylor polynomial for `exp(x)`: `∑_{k=0}^6 x^k / k!` with Lagrange remainder `expUpperBound(I.hi) · |x|⁷ / 5040`. -/
+/-- Degree-6 Taylor polynomial for `exp(x)` in depth-3 Estrin form
+    `(1 + x + x²/2) + x³ · (1/6 + x/24 + x²/120 + x³/720)`
+    with Lagrange remainder `expUpperBound(I.hi) · |x|⁷ / 5040`. -/
 def expTaylor6 (I : IntervalQ) : IntervalQ :=
-  let t0 := pointInterval ExactRat.one
-  let t1 := I
-  let t2 := mulInterval (pointInterval ⟨1, 2, by decide⟩) (powInterval I 2)
-  let t3 := mulInterval (pointInterval ⟨1, 6, by decide⟩) (powInterval I 3)
-  let t4 := mulInterval (pointInterval ⟨1, 24, by decide⟩) (powInterval I 4)
-  let t5 := mulInterval (pointInterval ⟨1, 120, by decide⟩) (powInterval I 5)
-  let t6 := mulInterval (pointInterval ⟨1, 720, by decide⟩) (powInterval I 6)
-  let polyIv := addInterval (addInterval (addInterval t0 t1) (addInterval t2 t3))
-                            (addInterval (addInterval t4 t5) t6)
+  let u := mulInterval I I
+  let u3 := mulInterval I u
+  let loPart := addInterval (addInterval (pointInterval ExactRat.one) I)
+    (scaleIntervalPos ⟨1, 2, by decide⟩ (by decide) u)
+  let hiPart := addInterval
+    (addInterval (pointInterval ⟨1, 6, by decide⟩) (scaleIntervalPos ⟨1, 24, by decide⟩ (by decide) I))
+    (addInterval (scaleIntervalPos ⟨1, 120, by decide⟩ (by decide) u)
+      (scaleIntervalPos ⟨1, 720, by decide⟩ (by decide) u3))
+  let polyIv := addInterval loPart (mulInterval u3 hiPart)
   let m := absMaxInterval I
-  let u := expUpperBound I.hi
-  let rem := ExactRat.mul u (ExactRat.mul (powRat m 7) ⟨1, 5040, by decide⟩)
+  let uB := expUpperBound I.hi
+  let rem := ExactRat.mul uB (ExactRat.mul (powRat m 7) ⟨1, 5040, by decide⟩)
   let hRem : ExactRat.zero ≤ rem :=
     ExactRat.zero_le_mul (zero_le_expUpperBound I.hi)
       (ExactRat.zero_le_mul (zero_le_powRat (zero_le_absMaxInterval I) 7) (by decide))
@@ -746,34 +759,38 @@ inductive ExprQ where
 def evalExprInterval (box : Nat → IntervalQ) : ExprQ → Option IntervalQ
   | .const q  => some (pointInterval q)
   | .var v    => some (box v)
-  | .add a b  => do
-      let ia ← evalExprInterval box a
-      let ib ← evalExprInterval box b
-      pure (addInterval ia ib)
-  | .sub a b  => do
-      let ia ← evalExprInterval box a
-      let ib ← evalExprInterval box b
-      pure (subInterval ia ib)
-  | .mul a b  => do
-      let ia ← evalExprInterval box a
-      let ib ← evalExprInterval box b
-      pure (mulInterval ia ib)
-  | .pow a n  => do
-      let ia ← evalExprInterval box a
-      pure (powInterval ia n)
-  | .div a b  => do
-      let ia ← evalExprInterval box a
-      let ib ← evalExprInterval box b
-      divInterval ia ib
-  | .sin a    => do
-      let ia ← evalExprInterval box a
-      pure (sinTaylor7 ia)
-  | .cos a    => do
-      let ia ← evalExprInterval box a
-      pure (cosTaylor8 ia)
-  | .exp a    => do
-      let ia ← evalExprInterval box a
-      pure (expTaylor6 ia)
+  | .add a b  =>
+    match evalExprInterval box a, evalExprInterval box b with
+    | some ia, some ib => some (addInterval ia ib)
+    | _, _ => none
+  | .sub a b  =>
+    match evalExprInterval box a, evalExprInterval box b with
+    | some ia, some ib => some (subInterval ia ib)
+    | _, _ => none
+  | .mul a b  =>
+    match evalExprInterval box a, evalExprInterval box b with
+    | some ia, some ib => some (mulInterval ia ib)
+    | _, _ => none
+  | .pow a n  =>
+    match evalExprInterval box a with
+    | some ia => some (powInterval ia n)
+    | none => none
+  | .div a b  =>
+    match evalExprInterval box a, evalExprInterval box b with
+    | some ia, some ib => divInterval ia ib
+    | _, _ => none
+  | .sin a    =>
+    match evalExprInterval box a with
+    | some ia => some (sinTaylor7 ia)
+    | none => none
+  | .cos a    =>
+    match evalExprInterval box a with
+    | some ia => some (cosTaylor8 ia)
+    | none => none
+  | .exp a    =>
+    match evalExprInterval box a with
+    | some ia => some (expTaylor6 ia)
+    | none => none
 
 /-- Coupled Picard step checker for general nonlinear (`div`/`sin`/`cos`/`exp`) ODEs. -/
 def isCoupledExprStepCert (rhs : List ExprQ) (st : CoupledPicardStep) : Bool :=

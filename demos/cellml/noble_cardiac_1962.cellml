@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Noble (1962) Reduced Purkinje Fiber Cardiac Pacemaker Model (CellML 1.0) -->
+<model name="noble_cardiac_1962" xmlns="http://www.cellml.org/cellml/1.0#">
+  <units name="per_second"><unit units="second" exponent="-1"/></units>
+  <component name="purkinje_membrane">
+    <variable name="t" units="second"/>
+    <variable name="V" units="dimensionless" initial_value="-0.5"/>
+    <variable name="n" units="dimensionless" initial_value="0.25"/>
+    <variable name="I_K" units="per_second"/>
+    <variable name="I_Na" units="per_second"/>
+    <variable name="g_K" units="per_second" initial_value="1.2"/>
+    <variable name="g_Na" units="per_second" initial_value="0.4"/>
+    <variable name="k_n" units="per_second" initial_value="0.5"/>
+    <math xmlns="http://www.w3.org/1998/Math/MathML">
+      <apply><eq/>
+        <ci>I_K</ci>
+        <apply><times/><ci>g_K</ci><apply><power/><ci>n</ci><cn>4</cn></apply><apply><plus/><ci>V</ci><cn>1</cn></apply></apply>
+      </apply>
+      <apply><eq/>
+        <ci>I_Na</ci>
+        <apply><times/><ci>g_Na</ci><apply><minus/><ci>V</ci><cn>0.4</cn></apply></apply>
+      </apply>
+      <apply><eq/>
+        <apply><diff/><bvar><ci>t</ci></bvar><ci>V</ci></apply>
+        <apply><minus/><apply><minus/><ci>I_K</ci></apply><ci>I_Na</ci></apply>
+      </apply>
+      <apply><eq/>
+        <apply><diff/><bvar><ci>t</ci></bvar><ci>n</ci></apply>
+        <apply><times/><ci>k_n</ci>
+          <apply><minus/>
+            <apply><times/><apply><exp/><apply><times/><cn>0.5</cn><ci>V</ci></apply></apply><apply><minus/><cn>1</cn><ci>n</ci></apply></apply>
+            <apply><times/><cn>0.2</cn><apply><exp/><apply><times/><cn>-0.5</cn><ci>V</ci></apply></apply><ci>n</ci></apply>
+          </apply>
+        </apply>
+      </apply>
+    </math>
+  </component>
+</model>

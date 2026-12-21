@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- FitzHugh-Nagumo (1961) Excitable Cardiac/Neural Action Potential Model (CellML 1.0) -->
+<model name="fitzhugh_nagumo_1961" xmlns="http://www.cellml.org/cellml/1.0#">
+  <units name="per_second"><unit units="second" exponent="-1"/></units>
+  <component name="neuron">
+    <variable name="t" units="second"/>
+    <variable name="v" units="dimensionless" initial_value="-1"/>
+    <variable name="w" units="dimensionless" initial_value="-0.5"/>
+    <variable name="k_t" units="per_second" initial_value="1"/>
+    <math xmlns="http://www.w3.org/1998/Math/MathML">
+      <apply><eq/>
+        <apply><diff/><bvar><ci>t</ci></bvar><ci>v</ci></apply>
+        <apply><times/><ci>k_t</ci>
+          <apply><plus/>
+            <apply><minus/><ci>v</ci><apply><divide/><apply><power/><ci>v</ci><cn>3</cn></apply><cn>3</cn></apply></apply>
+            <apply><minus/><cn>0.5</cn><ci>w</ci></apply>
+          </apply>
+        </apply>
+      </apply>
+      <apply><eq/>
+        <apply><diff/><bvar><ci>t</ci></bvar><ci>w</ci></apply>
+        <apply><times/><cn>0.08</cn><ci>k_t</ci>
+          <apply><minus/><apply><plus/><ci>v</ci><cn>0.7</cn></apply><apply><times/><cn>0.8</cn><ci>w</ci></apply></apply>
+        </apply>
+      </apply>
+    </math>
+  </component>
+</model>

@@ -6,6 +6,7 @@ use clap::{Parser, Subcommand};
 use num_bigint::BigInt;
 use num_traits::Zero;
 use organon_cegis::{has_positive_cycle, synthesize_minimal_mechanism_repairs, ObservedPhenomenon};
+use organon_cellml::{audit_cellml_dimensions, certify_cellml_ode, parse_cellml};
 use organon_cert::{
     export_bundle_to_antt, parse_expr_q, verify_bundle_independent, CertExprQ, CertIntervalQ,
     CertPicardStep, CertPolyQ, CertificatePayload, OrganonBundle,
@@ -27,7 +28,8 @@ use organon_oed::{design_optimal_falsification_experiment, ExperimentCandidate};
 use organon_sbml::parse_sbml;
 use organon_sos::{
     add_scaled_poly_rat, cbf_safety_poly_rat, neg_lyapunov_derivative_rat, poly_rat_to_int,
-    synthesize_global_sos, synthesize_s_procedure_sos, PolyInt, PolyRat,
+    synthesize_auto_s_procedure_sos, synthesize_global_sos, synthesize_s_procedure_sos, PolyInt,
+    PolyRat,
 };
 use organon_sym::{
     audit_boundary_positivity, compute_thomas_witness,
@@ -136,6 +138,24 @@ enum Commands {
     /// Automatically synthesize an exact Sum-of-Squares (SOS) / Lyapunov / CBF Positivstellensatz certificate.
     Sos {
         spec_json: PathBuf,
+        #[arg(long)]
+        emit_cert: Option<PathBuf>,
+        #[arg(long)]
+        emit_lean: Option<PathBuf>,
+        #[arg(long, default_value_t = false)]
+        run_lean_check: bool,
+        #[arg(long, default_value = "lean")]
+        lean_dir: PathBuf,
+    },
+    /// Parse, SI-dimension-audit, and formally certify a CellML 1.0/1.1 cardiac/neural ODE model (.cellml).
+    Cellml {
+        cellml_path: PathBuf,
+        #[arg(long, default_value = "1/50")]
+        step_h: String,
+        #[arg(long, default_value_t = 10)]
+        steps: usize,
+        #[arg(long, default_value_t = 10000)]
+        grid_den: u64,
         #[arg(long)]
         emit_cert: Option<PathBuf>,
         #[arg(long)]
@@ -1542,7 +1562,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
             };
 
-            let res = if let Some(cs) = v.get("constraints").and_then(|x| x.as_array()) {
+            let res = if let Some(ac) = v.get("auto_constraint") {
+                let g_r = parse_poly_rat_json(ac)?;
+                let (g_int, _) = poly_rat_to_int(&g_r);
+                synthesize_auto_s_procedure_sos(
+                    &model_id,
+                    &target_int,
+                    &g_int,
+                    &tcb_hash,
+                    max_iters,
+                )?
+            } else if let Some(cs) = v.get("constraints").and_then(|x| x.as_array()) {
                 let mut pairs: Vec<(PolyInt, BigInt)> = Vec::new();
                 for item in cs {
                     let g_r = parse_poly_rat_json(&item["poly"])?;
@@ -1576,6 +1606,42 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 res.gram_dim,
                 res.sos_terms_count,
                 res.dykstra_iters,
+                res.bundle.content_blake3
+            );
+        }
+        Commands::Cellml {
+            cellml_path,
+            step_h,
+            steps,
+            grid_den,
+            emit_cert,
+            emit_lean,
+            run_lean_check,
+            lean_dir,
+        } => {
+            let xml = fs::read_to_string(&cellml_path)?;
+            let model = parse_cellml(&xml)?;
+            let diags = audit_cellml_dimensions(&model);
+            let h = parse_decimal_exact(&step_h)?;
+            let tcb_hash = compute_tcb_hash(&lean_dir.join("src/OrganonKernel"));
+            let res = certify_cellml_ode(&model, &h, steps, &BigInt::from(grid_den), &tcb_hash)?;
+            if let Some(cp) = emit_cert {
+                fs::write(&cp, serde_json::to_string_pretty(&res.bundle)?)?;
+            }
+            if let Some(ref lp) = emit_lean {
+                fs::write(lp, &res.lean_source)?;
+                if run_lean_check {
+                    run_lean_file_check(&lean_dir, lp)?;
+                    println!("LEAN 4 KERNEL    : VERIFIED (CellML ExprPicard, 0 sorry)");
+                }
+            }
+            println!(
+                "CERTIFIED CellML '{}': states={:?} | alg_inlined={} | si_diags={} | steps={} [blake3={}]",
+                res.model_name,
+                res.state_variables,
+                res.algebraic_rules_inlined,
+                diags.len(),
+                res.steps_certified,
                 res.bundle.content_blake3
             );
         }

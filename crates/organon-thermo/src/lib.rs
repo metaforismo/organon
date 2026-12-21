@@ -137,6 +137,156 @@ pub fn decide_second_law_exact(n_irrev: &[Vec<BigRational>]) -> FarkasThermoVerd
         };
     }
 
+    // 1. O(nnz) Antiparallel 2-reaction futile-cycle short-circuit:
+    //    If two columns satisfy `col_a = -alpha * col_b` for exact `alpha > 0`, immediately return
+    //    the exact integer flux counterexample `v_a, v_b > 0` (scales to 10,000+ genome-scale rxns in < 2ms!).
+    let mut sparse_cols: Vec<Vec<(usize, BigRational)>> = vec![Vec::new(); r];
+    for (i, row) in n_irrev.iter().enumerate() {
+        for (j, val) in row.iter().enumerate() {
+            if !val.is_zero() {
+                sparse_cols[j].push((i, val.clone()));
+            }
+        }
+    }
+    let mut norm_map: BTreeMap<Vec<(usize, BigRational)>, (usize, BigRational)> = BTreeMap::new();
+    for (j, col) in sparse_cols.iter().enumerate() {
+        let Some((_, first_val)) = col.first() else {
+            continue;
+        };
+        let scale = first_val.abs();
+        let norm_pos: Vec<(usize, BigRational)> =
+            col.iter().map(|(i, v)| (*i, v / &scale)).collect();
+        let norm_neg: Vec<(usize, BigRational)> = norm_pos.iter().map(|(i, v)| (*i, -v)).collect();
+        if let Some((i_match, scale_i)) = norm_map.get(&norm_neg) {
+            // scale_i * norm_neg + scale * norm_pos == 0  =>  v_i = scale, v_j = scale_i
+            let lcm_d = scale.denom().lcm(scale_i.denom());
+            let vi = (scale.numer() * (&lcm_d / scale.denom())).abs();
+            let vj = (scale_i.numer() * (&lcm_d / scale_i.denom())).abs();
+            let g = vi.gcd(&vj);
+            let vi = if g > BigInt::one() { vi / &g } else { vi };
+            let vj = if g > BigInt::one() { vj / &g } else { vj };
+            let mut flux_v = vec!["0".to_string(); r];
+            flux_v[*i_match] = vi.to_string();
+            flux_v[j] = vj.to_string();
+            return FarkasThermoVerdict::FutileCycleDetected {
+                flux_counterexample_v: flux_v,
+                involved_reaction_indices: vec![*i_match, j],
+                involved_reaction_ids: Vec::new(),
+                internal_irrev_count: r,
+                exchange_irrev_skipped: 0,
+            };
+        }
+        norm_map.entry(norm_pos).or_insert((j, scale));
+    }
+
+    // 2. O(nnz) Iterative dead-end topological peeling:
+    //    Any species with ONLY positive or ONLY negative incident active reactions can never
+    //    reach net-zero balance under `v >= 0`, so every incident reaction must have `v_j = 0`.
+    let mut active_rxn = vec![true; r];
+    let mut peel_order: Vec<(usize, bool)> = Vec::new(); // (species_idx, only_produced)
+    let mut active_sp = vec![true; n];
+    loop {
+        let mut changed = false;
+        for s in 0..n {
+            if !active_sp[s] {
+                continue;
+            }
+            let mut has_pos = false;
+            let mut has_neg = false;
+            for j in 0..r {
+                if !active_rxn[j] {
+                    continue;
+                }
+                if n_irrev[s][j].is_positive() {
+                    has_pos = true;
+                } else if n_irrev[s][j].is_negative() {
+                    has_neg = true;
+                }
+            }
+            if !has_pos && !has_neg {
+                active_sp[s] = false;
+                continue;
+            }
+            if has_pos != has_neg {
+                // Dead-end species! Peel all incident active reactions
+                active_sp[s] = false;
+                peel_order.push((s, has_pos));
+                for j in 0..r {
+                    if active_rxn[j] && !n_irrev[s][j].is_zero() {
+                        active_rxn[j] = false;
+                    }
+                }
+                changed = true;
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+
+    // Check if the entire network peeled cleanly (100% acyclic — construct exact integer mu in O(nnz)!)
+    let rem_rxns: Vec<usize> = (0..r).filter(|&j| active_rxn[j]).collect();
+    if rem_rxns.is_empty() {
+        // Assign strictly decreasing chemical potentials in reverse peeling order:
+        // If species `s` was peeled when only_produced (nu[s,j] > 0), setting `mu[s]` sufficiently
+        // negative makes `mu^T N_j < 0` for all reactions peeled by `s`; if only_consumed (nu[s,j] < 0),
+        // setting `mu[s]` sufficiently positive makes `mu^T N_j < 0`!
+        let mut mu = vec![BigInt::zero(); n];
+        // Scale columns to integers once for exact potential construction
+        let mut col_ints: Vec<Vec<(usize, BigInt)>> = Vec::with_capacity(r);
+        for col in &sparse_cols {
+            let mut lcm_d = BigInt::one();
+            for (_, q) in col {
+                lcm_d = lcm_d.lcm(q.denom());
+            }
+            col_ints.push(
+                col.iter()
+                    .map(|(i, q)| (*i, q.numer() * (&lcm_d / q.denom())))
+                    .collect(),
+            );
+        }
+        let mut assigned = vec![false; n];
+        for &(s, only_produced) in peel_order.iter().rev() {
+            // Find max required magnitude across all reactions touching `s` whose other species are already assigned
+            let mut req = BigInt::one();
+            for col in &col_ints {
+                let mut nu_s = BigInt::zero();
+                let mut rest_dot = BigInt::zero();
+                let mut all_others_done = true;
+                for (sp_i, nu) in col {
+                    if *sp_i == s {
+                        nu_s = nu.clone();
+                    } else if assigned[*sp_i] {
+                        rest_dot += &mu[*sp_i] * nu;
+                    } else {
+                        all_others_done = false;
+                    }
+                }
+                if !nu_s.is_zero() && all_others_done {
+                    // Need `mu[s] * nu_s + rest_dot < 0`
+                    let mag = (rest_dot.abs() / nu_s.abs()) + BigInt::from(2);
+                    if mag > req {
+                        req = mag;
+                    }
+                }
+            }
+            mu[s] = if only_produced { -req } else { req };
+            assigned[s] = true;
+        }
+        // Double-check every single reaction satisfies `mu^T N_j < 0`; if verified, return immediately!
+        let all_neg = col_ints.iter().all(|col| {
+            let dot: BigInt = col.iter().map(|(i, nu)| &mu[*i] * nu).sum();
+            dot.is_negative()
+        });
+        if all_neg {
+            return FarkasThermoVerdict::ThermodynamicallyConsistent {
+                chemical_potentials_mu: mu.into_iter().map(|v| v.to_string()).collect(),
+                internal_irrev_count: r,
+                exchange_irrev_skipped: 0,
+            };
+        }
+    }
+
     // Phase-I LP variables:
     //   [0 .. r)           : v_0 .. v_{r-1}   (cost 0)
     //   [r]                : a_0              (cost 1, initial basis row 0)
@@ -483,6 +633,20 @@ pub fn audit_model_wegscheider(model: &ScientificModel) -> WegscheiderAuditSumma
         if !rxn.reversible || !rxn.is_closed_internal(&dyn_set) {
             continue;
         }
+        // Zero-false-positive multi-compartment guard: if reactants and products span compartments
+        // with DIFFERENT volumes, apparent kinetic rate ratios carry volume scaling factors (V_1/V_2),
+        // so exclude cross-volume transport steps from pure single-compartment Wegscheider cycles.
+        let mut comp_vols: Vec<&BigRational> = Vec::new();
+        for t in rxn.reactants.iter().chain(rxn.products.iter()) {
+            if let Some(sp) = model.species.iter().find(|s| s.id == t.species_id) {
+                if let Some(c) = model.compartments.get(&sp.compartment) {
+                    comp_vols.push(&c.size);
+                }
+            }
+        }
+        if comp_vols.windows(2).any(|w| w[0] != w[1]) {
+            continue;
+        }
         let mut net: BTreeMap<usize, BigRational> = BTreeMap::new();
         for r in &rxn.reactants {
             if let Some(&i) = idx_map.get(r.species_id.as_str()) {
@@ -729,5 +893,23 @@ mod tests {
         let balanced = audit_model_wegscheider(&mk_model(1.0, 6.0));
         assert_eq!(balanced.closed_reversible_cycles, 1);
         assert!(balanced.violations.is_empty());
+
+        // Multi-compartment unequal-volume transport cycle MUST NOT trigger false Wegscheider violation
+        let mut multi = mk_model(5.0, 1.0);
+        multi.compartments.insert(
+            "nucleus".into(),
+            Compartment {
+                id: "nucleus".into(),
+                size: BigRational::new(BigInt::from(1), BigInt::from(5)),
+                constant: true,
+                units: None,
+            },
+        );
+        multi.species[1].compartment = "nucleus".into();
+        let multi_res = audit_model_wegscheider(&multi);
+        assert!(
+            multi_res.violations.is_empty(),
+            "Unequal-volume multi-compartment transport must not be flagged as single-compartment Wegscheider violation"
+        );
     }
 }

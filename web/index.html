@@ -3,17 +3,18 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Organon — Scientific Verification Explorer (100% Client-Side)</title>
+  <title>Organon v1.2 — Formal Compiler of Falsifiable Science</title>
   <style>
     :root {
-      --bg: #0b0f17;
-      --panel: #131a26;
-      --panel-2: #1a2333;
-      --border: #263248;
+      --bg: #080c14;
+      --panel: #111827;
+      --panel-2: #182235;
+      --border: #24324a;
       --text: #e6edf7;
       --muted: #8fa3bf;
-      --accent: #4cc9f0;
-      --ok: #2ecc71;
+      --accent: #38bdf8;
+      --purple: #a78bfa;
+      --ok: #10b981;
       --warn: #f59e0b;
       --bad: #ef4444;
     }
@@ -23,139 +24,289 @@
       background: var(--bg); color: var(--text); line-height: 1.5;
     }
     header {
-      border-bottom: 1px solid var(--border); padding: 20px 28px;
+      border-bottom: 1px solid var(--border); padding: 18px 28px;
       display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;
-      background: linear-gradient(90deg, #0d1522 0%, #111d30 100%);
+      background: linear-gradient(90deg, #0b1322 0%, #131f36 100%);
     }
     header h1 { margin: 0; font-size: 1.35rem; letter-spacing: 0.02em; }
-    header .sub { color: var(--muted); font-size: 0.88rem; }
+    header .sub { color: var(--muted); font-size: 0.86rem; }
     .pill {
-      display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 0.78rem;
+      display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 0.77rem;
       font-weight: 600; border: 1px solid var(--border); background: var(--panel-2); white-space: nowrap;
     }
-    .pill.ok { color: var(--ok); border-color: #1f5c3a; }
+    .pill.ok { color: var(--ok); border-color: #165e46; }
     .pill.warn { color: var(--warn); border-color: #6b4710; }
     .pill.bad { color: var(--bad); border-color: #6b1f1f; }
-    main { max-width: 1320px; margin: 0 auto; padding: 24px 28px 60px; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; margin-bottom: 22px; }
+    .pill.accent { color: var(--accent); border-color: #1c5373; }
+    main { max-width: 1360px; margin: 0 auto; padding: 20px 28px 64px; }
+    .tabs {
+      display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 20px; border-bottom: 1px solid var(--border); padding-bottom: 12px;
+    }
+    .tab-btn {
+      background: var(--panel); color: var(--muted); border: 1px solid var(--border);
+      border-radius: 8px; padding: 8px 16px; font-size: 0.88rem; font-weight: 600; cursor: pointer;
+    }
+    .tab-btn.active {
+      background: #142842; color: var(--accent); border-color: var(--accent);
+    }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(185px, 1fr)); gap: 12px; margin-bottom: 20px; }
     .card {
       background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px 18px;
     }
-    .card .label { color: var(--muted); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.06em; }
-    .card .value { font-size: 1.65rem; font-weight: 700; margin-top: 4px; color: var(--accent); }
+    .card .label { color: var(--muted); font-size: 0.76rem; text-transform: uppercase; letter-spacing: 0.06em; }
+    .card .value { font-size: 1.6rem; font-weight: 800; margin-top: 4px; color: var(--accent); }
+    .card .hint { color: var(--muted); font-size: 0.76rem; margin-top: 2px; }
     .dropzone {
-      border: 2px dashed var(--border); border-radius: 12px; padding: 22px; text-align: center;
-      background: var(--panel); margin-bottom: 22px; cursor: pointer; transition: border-color .15s;
+      border: 2px dashed var(--border); border-radius: 12px; padding: 20px; text-align: center;
+      background: var(--panel); margin-bottom: 20px; cursor: pointer; transition: border-color .15s;
     }
     .dropzone:hover, .dropzone.drag { border-color: var(--accent); }
     .controls { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; align-items: center; }
     input, select, button {
       background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
-      border-radius: 8px; padding: 8px 12px; font-size: 0.88rem;
+      border-radius: 8px; padding: 8px 12px; font-size: 0.86rem;
     }
     button { cursor: pointer; font-weight: 600; }
     button:hover { border-color: var(--accent); }
-    table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
-    th, td { padding: 9px 11px; border-bottom: 1px solid var(--border); text-align: left; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
+    th, td { padding: 9px 10px; border-bottom: 1px solid var(--border); text-align: left; }
     th { color: var(--muted); font-weight: 600; background: var(--panel-2); position: sticky; top: 0; }
-    tbody tr { cursor: pointer; }
-    tbody tr:hover td { background: rgba(76, 201, 240, 0.08); }
+    tbody tr.clickable { cursor: pointer; }
+    tbody tr.clickable:hover td { background: rgba(56, 189, 248, 0.08); }
     pre {
-      background: #080c12; border: 1px solid var(--border); border-radius: 8px; padding: 14px;
-      overflow-x: auto; font-size: 0.82rem; max-height: 360px; white-space: pre-wrap;
+      background: #06090f; border: 1px solid var(--border); border-radius: 8px; padding: 14px;
+      overflow-x: auto; font-size: 0.81rem; max-height: 360px; white-space: pre-wrap;
     }
     .muted { color: var(--muted); }
-    .drawer { margin-bottom: 22px; display: none; border-color: var(--accent); }
+    .drawer { margin-bottom: 20px; display: none; border-color: var(--accent); }
     .drawer-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
-    ul.compact { margin: 6px 0 12px; padding-left: 20px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.82rem; }
+    ul.compact { margin: 6px 0 12px; padding-left: 20px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.81rem; }
+    .two-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(460px, 1fr)); gap: 16px; margin-bottom: 20px; }
+    .bar-row { display: flex; align-items: center; gap: 10px; margin: 10px 0; font-size: 0.85rem; }
+    .bar-label { width: 150px; color: var(--muted); flex-shrink: 0; }
+    .bar-track { flex: 1; background: #0a101c; border-radius: 6px; height: 22px; overflow: hidden; border: 1px solid var(--border); }
+    .bar-fill { height: 100%; border-radius: 6px; }
+    .bar-val { width: 110px; text-align: right; font-weight: 700; font-family: ui-monospace, monospace; font-size: 0.82rem; }
   </style>
 </head>
 <body>
   <header>
     <div>
-      <h1>ORGANON v1.1 &middot; Formal Compiler of Falsifiable Science</h1>
-      <div class="sub">100% Client-Side Explorer &mdash; Zero Server Uploads &middot; 300-Model BioModels + Wegscheider Atlas &middot; <code>.orgnc</code> + Lean 4 TCB</div>
+      <h1>ORGANON v1.2 &middot; The Formal Compiler of Falsifiable Science</h1>
+      <div class="sub">100% Client-Side Explorer &mdash; Zero-Dep Lean 4 TCB &middot; 889 BioModels + BiGG <em>E. coli</em> &middot; Physics SOS/Picard &middot; Control CBF &middot; CellML</div>
     </div>
-    <div id="wasmStatus" class="pill warn">Checking WASM module&hellip;</div>
+    <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+      <a href="https://github.com/metaforismo/organon" target="_blank" class="pill accent" style="text-decoration:none;">GitHub Repo &nearr;</a>
+      <div id="wasmStatus" class="pill warn">Checking WASM module&hellip;</div>
+    </div>
   </header>
 
   <main>
-    <div class="grid">
-      <div class="card"><div class="label">Audited Models</div><div class="value" id="kpiModels">&mdash;</div></div>
-      <div class="card"><div class="label">Reactions Audited</div><div class="value" id="kpiRxns">&mdash;</div></div>
-      <div class="card"><div class="label">Exact Conservation Laws</div><div class="value" id="kpiCons">&mdash;</div></div>
-      <div class="card"><div class="label">Verified .orgnc Certs</div><div class="value" id="kpiCerts">&mdash;</div></div>
-      <div class="card"><div class="label">2nd Law Futile Cycles</div><div class="value" id="kpiFutile">&mdash;</div></div>
-      <div class="card"><div class="label">Verified Positivity Bugs</div><div class="value" id="kpiPos">&mdash;</div></div>
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="tab-bio">1. 889 BioModels + BiGG E. coli + WASM</button>
+      <button class="tab-btn" data-tab="tab-physics">2. 10-System Physics SOS &amp; Picard</button>
+      <button class="tab-btn" data-tab="tab-control">3. Robotics CBF/ROA &middot; CellML &middot; Organon-Bench</button>
     </div>
 
-    <div class="dropzone" id="dropzone">
-      <strong>Drop an SBML (<code>.xml</code>), Organon (<code>.orgn</code>), Certificate (<code>.orgnc</code>), or Audit Report (<code>.json</code>) here</strong>
-      <p class="muted" style="margin:6px 0 0; font-size:0.85rem;">
-        Runs locally in your browser via WebAssembly (<code>./scripts/build_wasm.sh</code>). Click any row below to inspect exact conservation laws, positivity bugs, and BLAKE3 hashes.
-      </p>
-      <input type="file" id="fileInput" style="display:none" accept=".xml,.sbml,.orgn,.orgnc,.json" />
-    </div>
-
-    <div id="dropResultCard" class="card" style="display:none; margin-bottom:22px;">
-      <div class="label">Client-Side Analysis Output</div>
-      <pre id="dropResult"></pre>
-    </div>
-
-    <div id="detailDrawer" class="card drawer">
-      <div class="drawer-head">
-        <strong id="detailTitle">Model Inspector</strong>
-        <button id="closeDrawerBtn">Close</button>
+    <!-- TAB 1: BIOMODELS + BIGG + WASM -->
+    <section id="tab-bio" class="tab-panel active">
+      <div class="grid">
+        <div class="card"><div class="label">Curated BioModels</div><div class="value" id="kpiModels">&mdash;</div><div class="hint">100% parsed cleanly (3.94s)</div></div>
+        <div class="card"><div class="label">Reactions Audited</div><div class="value" id="kpiRxns">&mdash;</div><div class="hint">22,327 species &middot; 7,598 fnDef</div></div>
+        <div class="card"><div class="label">Exact Conservation Laws</div><div class="value" id="kpiCons">&mdash;</div><div class="hint">Exact BigRational Markowitz</div></div>
+        <div class="card"><div class="label">Verified .orgnc Certs</div><div class="value" id="kpiCerts">&mdash;</div><div class="hint">BLAKE3 &lt; 1 ms micro-check</div></div>
+        <div class="card"><div class="label">Wegscheider Violations</div><div class="value" id="kpiWeg" style="color:var(--warn);">&mdash;</div><div class="hint">22 models (18 major)</div></div>
+        <div class="card"><div class="label">Positivity Violations</div><div class="value" id="kpiPos" style="color:var(--bad);">&mdash;</div><div class="hint">222 dynamic + 43 EmptySet</div></div>
       </div>
-      <div id="detailBody"></div>
-    </div>
 
-    <div class="card">
-      <div class="controls">
-        <strong style="margin-right:auto;">EMBL-EBI Curated BioModels Audit Atlas (<span id="shownCount">0</span> shown)</strong>
-        <input type="text" id="searchBox" placeholder="Search BIOMD ID, model name, class..." />
-        <select id="classFilter">
-          <option value="">All Model Classes</option>
-          <option value="PureCrnt">PureCrnt</option>
-          <option value="OpenSystemBoundary">OpenSystemBoundary</option>
-          <option value="DaeWithRules">DaeWithRules</option>
-          <option value="HybridOrDelay">HybridOrDelay</option>
-          <option value="NonIntegerStoichiometry">NonIntegerStoichiometry</option>
-        </select>
-        <select id="findingFilter">
-          <option value="">All Findings</option>
-          <option value="positivity">Positivity Violations Only</option>
-          <option value="futile">2nd Law Futile Cycles Only</option>
-          <option value="wegscheider">Wegscheider Violations Only</option>
-          <option value="conservation">Has Conservation Laws</option>
-          <option value="thomas_ok">Thomas Oscillation-Free / DAG</option>
-        </select>
-        <button id="loadReportBtn">Reload 300-Model Atlas</button>
-      </div>
-      <div style="overflow-x:auto; max-height:620px;">
+      <div class="card" style="margin-bottom:20px;">
+        <div class="label" style="margin-bottom:8px;">BiGG Genome-Scale <em>E. coli</em> Metabolic Reconstructions (Exact Rational Conservation + O(nnz) Farkas)</div>
         <table>
           <thead>
-            <tr>
-              <th>BioModel</th>
-              <th>Model ID</th>
-              <th>Class</th>
-              <th>Species (Dyn)</th>
-              <th>Rxns</th>
-              <th>Conservation</th>
-              <th>2nd Law (Farkas)</th>
-              <th>Wegscheider</th>
-              <th>Positivity</th>
-              <th>Thomas</th>
-              <th>.orgnc</th>
-            </tr>
+            <tr><th>BiGG Model</th><th>XML Size</th><th>Species</th><th>Reactions</th><th>Exact Conservation Laws</th><th>2nd-Law Farkas Result</th><th>.orgnc Certs</th><th>Time</th></tr>
           </thead>
-          <tbody id="atlasBody"></tbody>
+          <tbody>
+            <tr><td><code>e_coli_core</code></td><td>0.4 MB</td><td>72</td><td>95</td><td><strong>5</strong> (NAD, NADP, Q8, ATP/ADP/AMP, CoA)</td><td><span class="pill warn">FUTILE_CYCLE([R_SUCDi, R_FRD7])</span></td><td>7 (Lean 4 0 sorry)</td><td><strong>0.012 s</strong></td></tr>
+            <tr><td><code>iJO1366</code></td><td>10.0 MB</td><td>1,805</td><td>2,583</td><td><strong>39</strong> exact moiety invariants</td><td><span class="pill warn">FUTILE_CYCLE([R_GLBRAN2, R_GLDBRAN2])</span></td><td>41 verified</td><td><strong>0.789 s</strong></td></tr>
+            <tr><td><code>iML1515</code></td><td>11.0 MB</td><td>1,877</td><td>2,712</td><td><strong>32</strong> exact moiety invariants</td><td><span class="pill warn">FUTILE_CYCLE([R_GLBRAN2, R_GLDBRAN2])</span></td><td>34 verified</td><td><strong>0.698 s</strong></td></tr>
+          </tbody>
         </table>
       </div>
-    </div>
+
+      <div class="dropzone" id="dropzone">
+        <strong>Drop an SBML (<code>.xml</code>), Organon (<code>.orgn</code>), Certificate (<code>.orgnc</code>), or Audit Report (<code>.json</code>) here</strong>
+        <p class="muted" style="margin:6px 0 0; font-size:0.84rem;">
+          Executes 100% locally in your browser via WebAssembly (no uploads). Click any BioModels row below to inspect exact findings.
+        </p>
+        <input type="file" id="fileInput" style="display:none" accept=".xml,.sbml,.orgn,.orgnc,.json" />
+      </div>
+
+      <div id="dropResultCard" class="card" style="display:none; margin-bottom:20px;">
+        <div class="label">Client-Side WASM Analysis Output</div>
+        <pre id="dropResult"></pre>
+      </div>
+
+      <div id="detailDrawer" class="card drawer">
+        <div class="drawer-head">
+          <strong id="detailTitle">Model Inspector</strong>
+          <button id="closeDrawerBtn">Close</button>
+        </div>
+        <div id="detailBody"></div>
+      </div>
+
+      <div class="card">
+        <div class="controls">
+          <strong style="margin-right:auto;">EMBL-EBI Curated BioModels Audit Atlas (<span id="shownCount">0</span> shown)</strong>
+          <input type="text" id="searchBox" placeholder="Search BIOMD ID, model name, class..." />
+          <select id="classFilter">
+            <option value="">All Model Classes</option>
+            <option value="PureCrnt">PureCrnt</option>
+            <option value="OpenSystemBoundary">OpenSystemBoundary</option>
+            <option value="DaeWithRules">DaeWithRules</option>
+            <option value="HybridOrDelay">HybridOrDelay</option>
+            <option value="NonIntegerStoichiometry">NonIntegerStoichiometry</option>
+            <option value="VariableVolumeCompartment">VariableVolumeCompartment</option>
+          </select>
+          <select id="findingFilter">
+            <option value="">All Findings</option>
+            <option value="positivity">Positivity Violations Only</option>
+            <option value="wegscheider">Wegscheider Violations Only</option>
+            <option value="futile">2nd Law Futile Cycles Only</option>
+            <option value="conservation">Has Conservation Laws</option>
+            <option value="thomas_ok">Thomas Oscillation-Free / DAG</option>
+          </select>
+          <button id="loadReportBtn">Reload 889-Model Atlas</button>
+        </div>
+        <div style="overflow-x:auto; max-height:580px;">
+          <table>
+            <thead>
+              <tr>
+                <th>BioModel</th><th>Model ID</th><th>Class</th><th>Species (Dyn)</th><th>Rxns</th>
+                <th>Conservation</th><th>2nd Law</th><th>Wegscheider</th><th>Positivity</th><th>Thomas</th><th>.orgnc</th>
+              </tr>
+            </thead>
+            <tbody id="atlasBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: 10-SYSTEM CONTINUOUS PHYSICS -->
+    <section id="tab-physics" class="tab-panel">
+      <div class="two-col">
+        <div class="card">
+          <div class="label">Order-2 Taylor-Picard Wrapping Reduction (Van der Pol, 25 steps)</div>
+          <p class="muted" style="font-size:0.84rem; margin:6px 0 12px;">Zero-oracle exact Lie-derivative enclosure in Lean 4 shrinks the final box width by <strong>44.3&times;</strong> compared to Order-1 Picard.</p>
+          <div class="bar-row">
+            <div class="bar-label">Order-1 Picard</div>
+            <div class="bar-track"><div class="bar-fill" style="width:100%; background:#ef4444;"></div></div>
+            <div class="bar-val" style="color:#fca5a5;">1.6940</div>
+          </div>
+          <div class="bar-row">
+            <div class="bar-label">Order-2 Taylor-Picard</div>
+            <div class="bar-track"><div class="bar-fill" style="width:2.3%; background:#10b981;"></div></div>
+            <div class="bar-val" style="color:#34d399;">0.0382 (44.3&times;)</div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="label">Autonomous CEGIS Causal Repair vs Baselines (20 BioModels)</div>
+          <p class="muted" style="font-size:0.84rem; margin:6px 0 12px;">Exact Top-1 recovery of deleted regulatory feedback edge (0.33 ms/model) + 10/10 2-edge lesions + 3/3 noisy time-series E2E.</p>
+          <div class="bar-row">
+            <div class="bar-label">Organon CEGIS</div>
+            <div class="bar-track"><div class="bar-fill" style="width:55%; background:#38bdf8;"></div></div>
+            <div class="bar-val" style="color:#38bdf8;">55.0% Top-1</div>
+          </div>
+          <div class="bar-row">
+            <div class="bar-label">Shortest-Cycle</div>
+            <div class="bar-track"><div class="bar-fill" style="width:25%; background:#818cf8;"></div></div>
+            <div class="bar-val">25.0% Top-1</div>
+          </div>
+          <div class="bar-row">
+            <div class="bar-label">Random All-Edges</div>
+            <div class="bar-track"><div class="bar-fill" style="width:1.6%; background:#64748b;"></div></div>
+            <div class="bar-val">1.61% Top-1</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="label" style="margin-bottom:10px;">10-System Continuous-Physics SOS + Order-2 Picard + ExprQ Benchmark (10 / 10 Lean 4 0 sorry)</div>
+        <table>
+          <thead>
+            <tr><th>#</th><th>Dynamical System</th><th>Type</th><th>Certified Property</th><th>RK45 Inside</th><th>Lean 4 Status</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>1</td><td><strong>Damped Harmonic Oscillator</strong></td><td>2D linear</td><td>Global Lyapunov SOS (-Vdot &ge; 0) + 50-step O2 Picard</td><td><span class="pill ok">100%</span></td><td><span class="pill ok">0 sorry</span></td></tr>
+            <tr><td>2</td><td><strong>Duffing Double-Well</strong></td><td>2D cubic</td><td>Energy boundedness SOS + 30-step O2 Picard</td><td><span class="pill ok">100%</span></td><td><span class="pill ok">0 sorry</span></td></tr>
+            <tr><td>3</td><td><strong>Van der Pol Oscillator</strong></td><td>2D stiff limit cycle</td><td>25-step O2 Picard (<strong>44.3&times;</strong> tighter than O1)</td><td><span class="pill ok">100%</span></td><td><span class="pill ok">0 sorry</span></td></tr>
+            <tr><td>4</td><td><strong>Lotka-Volterra Predator-Prey</strong></td><td>2D bilinear</td><td>20-step O2 Picard positive-orthant tube</td><td><span class="pill ok">100%</span></td><td><span class="pill ok">0 sorry</span></td></tr>
+            <tr><td>5</td><td><strong>Sel'kov Glycolysis</strong></td><td>2D cubic bio</td><td>25-step O2 Picard + negative witness check</td><td><span class="pill ok">100%</span></td><td><span class="pill ok">0 sorry</span></td></tr>
+            <tr><td>6</td><td><strong>Lorenz-63 Attractor</strong></td><td>3D chaotic</td><td>Global trapping ellipsoid SOS (V &le; C) + O2 Picard</td><td><span class="pill ok">100%</span></td><td><span class="pill ok">0 sorry</span></td></tr>
+            <tr><td>7</td><td><strong>R&ouml;ssler Attractor</strong></td><td>3D chaotic</td><td><strong>100-step</strong> O2 Picard (compositional, constant grid)</td><td><span class="pill ok">100%</span></td><td><span class="pill ok">0 sorry</span></td></tr>
+            <tr><td>8</td><td><strong>FitzHugh-Nagumo Neuron</strong></td><td>2D excitable</td><td>Global dissipativity SOS + 20-step O2 Picard</td><td><span class="pill ok">100%</span></td><td><span class="pill ok">0 sorry</span></td></tr>
+            <tr><td>9</td><td><strong>Higgs 2HDM Potential (4D)</strong></td><td>4D quartic HEP</td><td>Global boundedness SOS + negative &lambda;<sub>1</sub>&lt;0 witness</td><td>—</td><td><span class="pill ok">0 sorry</span></td></tr>
+            <tr><td>10</td><td><strong>Kuramoto Network (N=3)</strong></td><td>3D transcendental</td><td>Estrin Taylor-Lagrange <code>sin</code> ExprQ Picard tube</td><td><span class="pill ok">100%</span></td><td><span class="pill ok">0 sorry</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- TAB 3: CONTROL SAFETY + CELLML + ORGANON-BENCH -->
+    <section id="tab-control" class="tab-panel">
+      <div class="grid">
+        <div class="card"><div class="label">Robotics &amp; Control Safety</div><div class="value" style="color:var(--ok);">6 / 6</div><div class="hint">Auto S-Proc CBF + ROA (Lean 4)</div></div>
+        <div class="card"><div class="label">CellML Cardiac &amp; Neural</div><div class="value" style="color:var(--purple);">3 / 3</div><div class="hint">HH, FHN, Noble 1962 (Lean 4)</div></div>
+        <div class="card"><div class="label">Organon-Bench v1.0</div><div class="value">200 / 200</div><div class="hint">100 Physics + 100 Bio (0.20 s)</div></div>
+        <div class="card"><div class="label">RLVR Security Gate</div><div class="value" style="color:var(--warn);">43 / 43</div><div class="hint">36 L1 + 7 L2 blocked &middot; p50 32ms</div></div>
+        <div class="card"><div class="label">Rattle Mutation Audit</div><div class="value" style="color:var(--ok);">30 / 30</div><div class="hint">100% kill rate &middot; 0 survivors</div></div>
+      </div>
+
+      <div class="card" style="margin-bottom:20px;">
+        <div class="label" style="margin-bottom:10px;">6-System Robotics &amp; Control Theory Safety Benchmark (Auto S-Procedure CBF / ROA + O2 Picard)</div>
+        <table>
+          <thead>
+            <tr><th>#</th><th>Control / Robotics System</th><th>Certified Safety / Stability Invariant</th><th>SOS (Rust / Lean 4)</th><th>O2 Picard (Lean 4)</th><th>Status</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>1</td><td><strong>Quadrotor Vertical Hover (Drag)</strong></td><td>CBF h = 4 &minus; 2z&sup2; &minus; v&sup2; &ge; 0 (auto S-proc) + 20-step tube</td><td>27.1 ms / 1.32 s</td><td>20 steps (7.79 s)</td><td><span class="pill ok">0 sorry</span></td></tr>
+            <tr><td>2</td><td><strong>Stabilized Inverted Pendulum</strong></td><td>Nonlinear ROA |&theta;| &le; 1 via Auto S-Proc (&minus;Vdot &ge; 0 on g &ge; 0)</td><td>11.5 ms / 0.38 s</td><td>20 steps (5.94 s)</td><td><span class="pill ok">0 sorry</span></td></tr>
+            <tr><td>3</td><td><strong>3D Rigid-Body Spacecraft (Euler)</strong></td><td>Global nonlinear attitude Lyapunov V = ||&omega;||&sup2;</td><td>10.7 ms / 0.19 s</td><td>20 steps (5.74 s)</td><td><span class="pill ok">0 sorry</span></td></tr>
+            <tr><td>4</td><td><strong>Autonomous Robot Velocity Envelope</strong></td><td>Global nonlinear CBF h = 4 &minus; v<sub>x</sub>&sup2; &minus; v<sub>y</sub>&sup2; &ge; 0</td><td>5.0 ms / 0.16 s</td><td>20 steps (3.86 s)</td><td><span class="pill ok">0 sorry</span></td></tr>
+            <tr><td>5</td><td><strong>Circular Obstacle Avoidance</strong></td><td>Auto S-Proc CBF h = x&sup2; + y&sup2; &minus; 1 &ge; 0 (unsafe inside disk)</td><td>10.1 ms / 0.20 s</td><td>—</td><td><span class="pill ok">0 sorry</span></td></tr>
+            <tr><td>6</td><td><strong>Exothermic Bioreactor Thermal Safety</strong></td><td>Nonlinear runaway barrier h = 4 &minus; c&sup2; &minus; T&sup2; &ge; 0</td><td>4.8 ms / 0.20 s</td><td>20 steps (4.71 s)</td><td><span class="pill ok">0 sorry</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <div class="label" style="margin-bottom:10px;">CellML 1.0/1.1 Electrophysiology &amp; Cardiac Formal Certification (<code>organon-cellml</code>)</div>
+        <table>
+          <thead>
+            <tr><th>CellML Model</th><th>Domain</th><th>States &amp; Algebraic Inlining</th><th>SI Dimensional Audit</th><th>Transcendental / ODE</th><th>Lean 4 Status</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>hodgkin_huxley_1952.cellml</code></td><td>Squid giant axon</td><td>2 states (<code>V, n</code>), 2 algebraic inlined</td><td><span class="pill ok">0 SI mismatches</span></td><td><code>exp</code> Estrin Taylor-6</td><td><span class="pill ok">0 sorry</span></td></tr>
+            <tr><td><code>fitzhugh_nagumo_1961.cellml</code></td><td>Excitable neuron</td><td>2 states (<code>v, w</code>), cubic recovery</td><td><span class="pill ok">0 SI mismatches</span></td><td>Cubic polynomial</td><td><span class="pill ok">0 sorry</span></td></tr>
+            <tr><td><code>noble_cardiac_1962.cellml</code></td><td>Purkinje cardiac fiber</td><td>2 states (<code>V, n</code>), 2 algebraic inlined</td><td><span class="pill ok">0 SI mismatches</span></td><td>Dual <code>exp</code> + <code>n<sup>4</sup></code></td><td><span class="pill ok">0 sorry</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
   </main>
 
   <script type="module">
+    // Tab switching
+    document.querySelectorAll(".tab-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+        document.querySelectorAll(".tab-panel").forEach(p => p.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById(btn.dataset.tab).classList.add("active");
+      });
+    });
+
     let wasm = null;
     const wasmStatus = document.getElementById("wasmStatus");
     try {
@@ -177,31 +328,26 @@
 
     function openDetail(r) {
       const drawer = document.getElementById("detailDrawer");
-      document.getElementById("detailTitle").textContent = `${r.biomodel_id || r.model_id} — ${r.model_id} (${r.model_class})`;
-      const consHtml = r.conservation_equations && r.conservation_equations.length
-        ? `<div><strong>Exact Mass-Conservation Laws (${r.conservation_laws}):</strong><ul class="compact">${r.conservation_equations.map(e => `<li>${esc(e)}</li>`).join("")}</ul></div>`
-        : `<div class="muted">No exact linear conservation laws on dynamic species.</div>`;
+      const bid = (r.file || r.biomodel_id || r.model_id).replace(/\.xml$/, "");
+      document.getElementById("detailTitle").textContent = `${bid} — ${r.model_id} (${r.model_class})`;
       const posHtml = r.positivity_details && r.positivity_details.length
-        ? `<div><strong style="color:var(--bad);">Verified Boundary Positivity Violations (${r.positivity_bugs}):</strong><ul class="compact">${r.positivity_details.map(e => `<li>${esc(e)}</li>`).join("")}</ul></div>`
+        ? `<div><strong style="color:var(--bad);">Boundary Positivity Violations (${r.positivity_bugs}):</strong><ul class="compact">${r.positivity_details.map(e => `<li>${esc(e)}</li>`).join("")}</ul></div>`
         : `<div style="color:var(--ok);">Zero boundary positivity violations.</div>`;
       const wegHtml = r.wegscheider_details && r.wegscheider_details.length
-        ? `<div><strong style="color:var(--warn);">Wegscheider Detailed-Balance Mismatches (${r.wegscheider_violations} / ${r.wegscheider_rev_cycles} cycles):</strong><ul class="compact">${r.wegscheider_details.slice(0, 6).map(e => `<li>${esc(e)}</li>`).join("")}</ul></div>`
+        ? `<div><strong style="color:var(--warn);">Wegscheider Detailed-Balance Mismatches (${r.wegscheider_violations} / ${r.wegscheider_rev_cycles} cycles):</strong><ul class="compact">${r.wegscheider_details.map(e => `<li>${esc(e)}</li>`).join("")}</ul></div>`
         : `<div class="muted">Wegscheider reversible cycles: ${r.wegscheider_rev_cycles || 0} checked, 0 violations.</div>`;
-      const hashesHtml = r.blake3_hashes && r.blake3_hashes.length
-        ? `<div><strong>BLAKE3 .orgnc Certificate Digests (${r.certificates_verified}):</strong><ul class="compact">${r.blake3_hashes.slice(0, 6).map(h => `<li>${esc(h)}</li>`).join("")}${r.blake3_hashes.length > 6 ? `<li>&hellip; (+${r.blake3_hashes.length - 6} more)</li>` : ""}</ul></div>`
-        : "";
       document.getElementById("detailBody").innerHTML = `
         <p class="muted" style="margin-top:0;">
           Species: <strong>${r.total_species}</strong> (${r.dynamic_species} dynamic) &middot;
           Reactions: <strong>${r.reactions}</strong> &middot;
           &lt;functionDefinition&gt; inlined: <strong>${r.function_definitions_inlined}</strong> &middot;
-          2nd Law: <code>${esc(r.second_law_status)}</code> (internal_irrev=${r.internal_irrev_rxns}, exchange_skipped=${r.exchange_irrev_skipped}) &middot;
-          Thomas: <code>is_dag=${r.thomas_is_dag}, no_negative_cycles=${r.thomas_no_negative_cycles}</code>
+          Conservation laws: <strong>${r.conservation_laws}</strong> &middot;
+          2nd Law: <code>${esc(r.second_law_status)}</code> &middot;
+          Thomas: <code>is_dag=${r.thomas_is_dag}, no_negative_cycles=${r.thomas_no_negative_cycles}</code> &middot;
+          .orgnc certs: <strong>${r.certificates_verified}</strong>
         </p>
         ${posHtml}
         ${wegHtml}
-        ${consHtml}
-        ${hashesHtml}
       `;
       drawer.style.display = "block";
       drawer.scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -219,33 +365,34 @@
         if (f === "conservation" && r.conservation_laws === 0) return false;
         if (f === "thomas_ok" && !(r.thomas_is_dag || r.thomas_no_negative_cycles)) return false;
         if (q) {
-          const hay = `${r.biomodel_id || ""} ${r.model_id} ${r.model_class} ${r.second_law_status}`.toLowerCase();
+          const hay = `${r.file || ""} ${r.biomodel_id || ""} ${r.model_id} ${r.model_class} ${r.second_law_status}`.toLowerCase();
           if (!hay.includes(q)) return false;
         }
         return true;
       });
 
       document.getElementById("shownCount").textContent = filtered.length;
-      document.getElementById("kpiModels").textContent = atlasRows.length;
+      document.getElementById("kpiModels").textContent = atlasRows.length.toLocaleString();
       document.getElementById("kpiRxns").textContent = atlasRows.reduce((a, r) => a + r.reactions, 0).toLocaleString();
-      document.getElementById("kpiCons").textContent = atlasRows.reduce((a, r) => a + r.conservation_laws, 0);
-      document.getElementById("kpiCerts").textContent = atlasRows.reduce((a, r) => a + r.certificates_verified, 0);
-      document.getElementById("kpiFutile").textContent = atlasRows.filter(r => r.second_law_status.startsWith("FUTILE")).length;
-      document.getElementById("kpiPos").textContent = atlasRows.reduce((a, r) => a + r.positivity_bugs, 0);
+      document.getElementById("kpiCons").textContent = atlasRows.reduce((a, r) => a + r.conservation_laws, 0).toLocaleString();
+      document.getElementById("kpiCerts").textContent = atlasRows.reduce((a, r) => a + r.certificates_verified, 0).toLocaleString();
+      document.getElementById("kpiWeg").textContent = atlasRows.reduce((a, r) => a + (r.wegscheider_violations || 0), 0).toLocaleString();
+      document.getElementById("kpiPos").textContent = atlasRows.reduce((a, r) => a + r.positivity_bugs, 0).toLocaleString();
 
+      const slice = filtered.slice(0, 300);
       const tbody = document.getElementById("atlasBody");
-      tbody.innerHTML = filtered.map((r, idx) => {
+      tbody.innerHTML = slice.map((r, idx) => {
         const thermoClass = r.second_law_status === "CONSISTENT" ? "ok" : "warn";
         const thermoShort = r.second_law_status === "CONSISTENT" ? "CONSISTENT" : "FUTILE_CYCLE";
         const wegCount = r.wegscheider_violations || 0;
         const wegClass = wegCount === 0 ? "ok" : "warn";
         const wegLabel = r.wegscheider_rev_cycles ? `${wegCount}/${r.wegscheider_rev_cycles}` : "—";
         const posClass = r.positivity_bugs === 0 ? "ok" : "bad";
-        const thomasLabel = r.thomas_is_dag ? "DAG" : (r.thomas_no_negative_cycles ? "No Neg Cycle" : "Cycle OK");
-        const bid = r.biomodel_id || r.model_id;
-        return `<tr data-idx="${idx}">
+        const thomasLabel = r.thomas_is_dag ? "DAG" : (r.thomas_no_negative_cycles ? "No Neg" : "Cycle");
+        const bid = (r.file || r.biomodel_id || r.model_id).replace(/\.xml$/, "");
+        return `<tr class="clickable" data-idx="${idx}">
           <td><code>${esc(bid)}</code></td>
-          <td>${esc(r.model_id.slice(0, 34))}</td>
+          <td>${esc(r.model_id.slice(0, 32))}</td>
           <td><span class="pill">${esc(r.model_class)}</span></td>
           <td>${r.total_species} (${r.dynamic_species})</td>
           <td>${r.reactions}</td>
@@ -256,15 +403,15 @@
           <td>${thomasLabel}</td>
           <td>${r.certificates_verified}</td>
         </tr>`;
-      }).join("");
+      }).join("") + (filtered.length > 300 ? `<tr><td colspan="11" class="muted" style="text-align:center;">Showing first 300 of ${filtered.length} matching models — narrow search or filter to inspect more.</td></tr>` : "");
 
-      Array.from(tbody.querySelectorAll("tr")).forEach(tr => {
-        tr.addEventListener("click", () => openDetail(filtered[Number(tr.dataset.idx)]));
+      Array.from(tbody.querySelectorAll("tr.clickable")).forEach(tr => {
+        tr.addEventListener("click", () => openDetail(slice[Number(tr.dataset.idx)]));
       });
     }
 
     async function loadBundledReport() {
-      for (const url of ["./audit_report_300.json", "../demos/biomodels/audit_report_300.json", "../demos/biomodels/audit_report_125.json", "../demos/biomodels/audit_report.json"]) {
+      for (const url of ["./audit_report_full.json", "./audit_report_300.json", "../demos/biomodels/audit_report_full.json", "../demos/biomodels/audit_report_300.json"]) {
         try {
           const resp = await fetch(url);
           if (resp.ok) {
