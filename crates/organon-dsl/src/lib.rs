@@ -24,6 +24,8 @@ pub enum DslError {
     BuckinghamFailed { name: String, reason: String },
     #[error("Unknown quantity '{0}' in buckingham_pi group")]
     UnknownQuantity(String),
+    #[error("Invalid SI dimension key '{key}' in quantity '{quantity}' (allowed: L, M, T, I, Theta/Θ, N, J)")]
+    InvalidDimensionKey { quantity: String, key: String },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -148,16 +150,36 @@ fn eval_witness_expr(
     })
 }
 
-fn si_map_to_array(m: &BTreeMap<String, i64>) -> [i64; 7] {
-    [
-        *m.get("L").unwrap_or(&0),
-        *m.get("M").unwrap_or(&0),
-        *m.get("T").unwrap_or(&0),
-        *m.get("I").unwrap_or(&0),
-        *m.get("Theta").or_else(|| m.get("Θ")).unwrap_or(&0),
-        *m.get("N").unwrap_or(&0),
-        *m.get("J").unwrap_or(&0),
-    ]
+fn si_map_to_array(quantity_id: &str, m: &BTreeMap<String, i64>) -> Result<[i64; 7], DslError> {
+    let mut out = [0i64; 7];
+    let mut saw_theta = false;
+    for (k, &v) in m {
+        match k.as_str() {
+            "L" => out[0] = v,
+            "M" => out[1] = v,
+            "T" => out[2] = v,
+            "I" => out[3] = v,
+            "Theta" | "Θ" => {
+                if saw_theta {
+                    return Err(DslError::InvalidDimensionKey {
+                        quantity: quantity_id.to_string(),
+                        key: format!("duplicate temperature key '{}'", k),
+                    });
+                }
+                saw_theta = true;
+                out[4] = v;
+            }
+            "N" => out[5] = v,
+            "J" => out[6] = v,
+            other => {
+                return Err(DslError::InvalidDimensionKey {
+                    quantity: quantity_id.to_string(),
+                    key: other.to_string(),
+                });
+            }
+        }
+    }
+    Ok(out)
 }
 
 /// Compile and verify an `.orgn` scientific specification:
@@ -187,11 +209,10 @@ pub fn compile_orgn(orgn: &OrgnFile, tcb_hash: &str) -> Result<OrgnCompileOutput
     let mut lean_modules = Vec::new();
 
     if let Some(ref bpi) = orgn.buckingham_pi {
-        let q_map: BTreeMap<&str, [i64; 7]> = bpi
-            .quantities
-            .iter()
-            .map(|q| (q.id.as_str(), si_map_to_array(&q.dim)))
-            .collect();
+        let mut q_map: BTreeMap<&str, [i64; 7]> = BTreeMap::new();
+        for q in &bpi.quantities {
+            q_map.insert(q.id.as_str(), si_map_to_array(&q.id, &q.dim)?);
+        }
 
         for group in &bpi.verify_groups {
             let mut pairs = Vec::new();

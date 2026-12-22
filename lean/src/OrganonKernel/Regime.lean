@@ -106,7 +106,7 @@ theorem exists_falsified_assumption {S : Type u} {R : Regime S}
     exact Classical.byContradiction fun hFalse => hNoCounter ⟨a, ha, hFalse⟩
 
 /-- Abstract monotone probability valuation over sample space `Ω`,
-    zero Mathlib dependency for certifying noisy empirical falsifications. -/
+    zero external dependencies for certifying noisy empirical falsifications. -/
 structure ProbSpace (Ω : Type u) where
   prob : (Ω → Prop) → ExactRat
   mono : ∀ {E₁ E₂ : Ω → Prop}, (∀ ω, E₁ ω → E₂ ω) → prob E₁ ≤ prob E₂

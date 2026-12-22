@@ -1,7 +1,7 @@
 /-
   OrganonKernel.Dynamics.Picard
   Single-step Picard-Lindelöf / Mean-Value enclosure arithmetic over `IntervalQ`.
-  Zero Mathlib, exact rational arithmetic only.
+  Zero external dependencies, exact rational arithmetic only.
 -/
 
 import OrganonKernel.ExactRat

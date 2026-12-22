@@ -3,7 +3,7 @@
 //! (Claude Code, Codex, Gemini CLI, and frontier RLVR pipelines).
 
 use num_bigint::BigInt;
-use num_traits::Zero;
+use num_traits::{ToPrimitive, Zero};
 use organon_cegis::{
     physics_cegis::{synthesize_dimensional_physics_correction, PhysicalQuantitySpec},
     synthesize_minimal_mechanism_repairs, ObservedPhenomenon,
@@ -16,7 +16,7 @@ use organon_cert::{
 use organon_certgen::{
     emit_expr_picard_trajectory_module, emit_picard2_trajectory_module,
     emit_picard_trajectory_module, emit_sparse_crnt_module, emit_thermo_potential_module,
-    emit_thomas_module, scale_sparse_rxns_to_int, sparse_left_nullspace_int,
+    emit_thomas_module, sanitize_lean_ident, scale_sparse_rxns_to_int, sparse_left_nullspace_int,
 };
 use organon_dsl::{compile_orgn, parse_orgn};
 use organon_eval::{generate_semantic_mutants, AgentVerifyRequest, OrganonAgentRuntime};
@@ -41,8 +41,27 @@ use organon_thermo::{audit_model_second_law, FarkasThermoVerdict};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
-use std::io::{self, BufRead, Write};
-use std::path::PathBuf;
+use std::io::{self, BufRead, Read, Write};
+use std::path::{Path, PathBuf};
+
+const MAX_RPC_LINE_BYTES: usize = 16 * 1024 * 1024;
+
+fn checked_interval(lo: f64, hi: f64, ctx: &str) -> Result<Interval, String> {
+    if !lo.is_finite() || !hi.is_finite() {
+        return Err(format!("Non-finite interval endpoint in {}", ctx));
+    }
+    if lo > hi {
+        return Err(format!("Inverted interval [{}, {}] in {}", lo, hi, ctx));
+    }
+    Ok(Interval::new(lo, hi))
+}
+
+fn rat_to_f64_lossy(q: &num_rational::BigRational) -> f64 {
+    match (q.numer().to_f64(), q.denom().to_f64()) {
+        (Some(n), Some(d)) if d != 0.0 && n.is_finite() && d.is_finite() => n / d,
+        _ => 0.0,
+    }
+}
 
 #[derive(Deserialize)]
 struct JsonRpcReq {
@@ -238,6 +257,7 @@ fn tool_manifest() -> Value {
                         "offset_c": { "type": "string", "description": "Optional dissipativity offset C for C - V̇ >= 0." },
                         "h_poly": { "type": "array", "description": "Barrier polynomial h(x) for mode='cbf'." },
                         "alpha": { "type": "string", "default": "1", "description": "CBF decay rate α for ḣ + αh >= 0." },
+                        "auto_constraint": { "type": "array", "description": "Optional domain polynomial g(x) >= 0 for automatic S-procedure multiplier discovery (exact rational λ > 0)." },
                         "constraints": { "type": "array", "description": "Optional S-procedure constraints [{poly, multiplier}]." },
                         "max_iters": { "type": "integer", "default": 1500 },
                         "emit_cert_path": { "type": "string" },
@@ -286,7 +306,7 @@ fn resource_manifest() -> Value {
     })
 }
 
-fn read_resource(uri: &str) -> Result<Value, String> {
+fn read_resource(uri: &str, repo_root: &Path) -> Result<Value, String> {
     let rel_path = match uri {
         "organon://docs/agents" => ("AGENTS.md", "text/markdown"),
         "organon://docs/skill" => ("skills/organon-science/SKILL.md", "text/markdown"),
@@ -295,8 +315,9 @@ fn read_resource(uri: &str) -> Result<Value, String> {
         "organon://spec/orgnc-v1" => ("spec/orgnc-v1.schema.json", "application/json"),
         other => return Err(format!("Unknown resource URI: {}", other)),
     };
-    let text = std::fs::read_to_string(rel_path.0)
-        .map_err(|e| format!("Failed reading {}: {}", rel_path.0, e))?;
+    let full_path = repo_root.join(rel_path.0);
+    let text = std::fs::read_to_string(&full_path)
+        .map_err(|e| format!("Failed reading {}: {}", full_path.display(), e))?;
     Ok(json!({
         "contents": [{
             "uri": uri,
@@ -480,6 +501,7 @@ fn dispatch_tool(name: &str, args: &Value, runtime: &OrganonAgentRuntime) -> Res
                     verify_bundle_independent(&b)?;
                     bundles.push(b);
                 }
+                let safe_model_id = sanitize_lean_ident(&model.id);
                 if !cons_basis.is_empty() {
                     let lean_crnt = emit_sparse_crnt_module(
                         &model.id,
@@ -487,7 +509,7 @@ fn dispatch_tool(name: &str, args: &Value, runtime: &OrganonAgentRuntime) -> Res
                         &sparse_rxns_int,
                         &cons_basis,
                     );
-                    lean_files.push((format!("{}_CRNT.lean", model.id), lean_crnt));
+                    lean_files.push((format!("{}_CRNT.lean", safe_model_id), lean_crnt));
                 }
 
                 // 2nd Law Farkas certificate
@@ -553,7 +575,7 @@ fn dispatch_tool(name: &str, args: &Value, runtime: &OrganonAgentRuntime) -> Res
                                 .filter_map(|(i, s)| s.parse::<BigInt>().ok().map(|v| (*i, v)))
                                 .collect();
                             lean_files.push((
-                                format!("{}_Thermo.lean", model.id),
+                                format!("{}_Thermo.lean", safe_model_id),
                                 emit_thermo_potential_module(
                                     &model.id,
                                     dyn_sp.len(),
@@ -596,7 +618,7 @@ fn dispatch_tool(name: &str, args: &Value, runtime: &OrganonAgentRuntime) -> Res
                     verify_bundle_independent(&b)?;
                     bundles.push(b);
                     lean_files.push((
-                        format!("{}_Thomas.lean", model.id),
+                        format!("{}_Thomas.lean", safe_model_id),
                         emit_thomas_module(
                             &model.id,
                             &edges,
@@ -619,7 +641,7 @@ fn dispatch_tool(name: &str, args: &Value, runtime: &OrganonAgentRuntime) -> Res
                     verify_bundle_independent(&b)?;
                     bundles.push(b);
                     lean_files.push((
-                        format!("{}_Thomas.lean", model.id),
+                        format!("{}_Thomas.lean", safe_model_id),
                         emit_thomas_module(
                             &model.id,
                             &edges,
@@ -682,10 +704,18 @@ fn dispatch_tool(name: &str, args: &Value, runtime: &OrganonAgentRuntime) -> Res
                     .and_then(|v| v.as_str())
                     .unwrap_or("solution")
                     .to_string(),
-                max_heartbeats: args
-                    .get("max_heartbeats")
-                    .and_then(|v| v.as_u64())
-                    .unwrap_or(200_000) as u32,
+                max_heartbeats: {
+                    let hb_u64 = args
+                        .get("max_heartbeats")
+                        .and_then(|v| v.as_u64())
+                        .unwrap_or(200_000);
+                    let hb = u32::try_from(hb_u64)
+                        .map_err(|_| "max_heartbeats exceeds u32 range".to_string())?;
+                    if hb == 0 || hb > 10_000_000 {
+                        return Err("max_heartbeats must be in 1..=10_000_000".to_string());
+                    }
+                    hb
+                },
             };
             let resp = runtime.verify_candidate(&req);
             serde_json::to_value(resp).map_err(|e| e.to_string())
@@ -703,7 +733,11 @@ fn dispatch_tool(name: &str, args: &Value, runtime: &OrganonAgentRuntime) -> Res
                 .get("risk_delta")
                 .and_then(|v| v.as_f64())
                 .unwrap_or(0.01);
-            let max_mus = args.get("max_mus").and_then(|v| v.as_u64()).unwrap_or(16) as usize;
+            if !risk_delta.is_finite() || !(0.0..=1.0).contains(&risk_delta) {
+                return Err("risk_delta must be finite and in [0.0, 1.0]".to_string());
+            }
+            let max_mus =
+                (args.get("max_mus").and_then(|v| v.as_u64()).unwrap_or(16) as usize).clamp(1, 256);
             let raw_assumps = args
                 .get("assumptions")
                 .and_then(|v| v.as_array())
@@ -726,9 +760,9 @@ fn dispatch_tool(name: &str, args: &Value, runtime: &OrganonAgentRuntime) -> Res
                     .and_then(|v| v.as_f64())
                     .ok_or("Assumption missing hi")?;
                 ids.push(id.clone());
-                iv_map.insert(id, Interval::new(lo, hi));
+                iv_map.insert(id, checked_interval(lo, hi, "assumption")?);
             }
-            let exp_iv = Interval::new(exp_lo, exp_hi);
+            let exp_iv = checked_interval(exp_lo, exp_hi, "experimental_ci")?;
             // Active subset intersection: an assumption subset is falsified if the intersection
             // of its induced intervals is empty OR disjoint from `exp_iv`.
             let report = compute_scalable_blame(&ids, max_mus, 256, Some(risk_delta), |subset| {
@@ -828,14 +862,29 @@ fn dispatch_tool(name: &str, args: &Value, runtime: &OrganonAgentRuntime) -> Res
                     .get("sensor_half_width")
                     .and_then(|v| v.as_f64())
                     .unwrap_or(0.05);
+                if !cost.is_finite() || cost < 0.0 {
+                    return Err(format!("Invalid lab_cost for experiment '{}'", eid));
+                }
+                if !sigma.is_finite() || sigma < 0.0 {
+                    return Err(format!(
+                        "Invalid sensor_half_width for experiment '{}'",
+                        eid
+                    ));
+                }
                 if let Some(pmap) = item.get("predictions").and_then(|v| v.as_object()) {
                     for (hid, arr) in pmap {
                         if let Some(pair) = arr.as_array() {
                             if pair.len() == 2 {
-                                let lo = pair[0].as_f64().unwrap_or(0.0);
-                                let hi = pair[1].as_f64().unwrap_or(0.0);
-                                pred_table
-                                    .insert((eid.clone(), hid.clone()), Interval::new(lo, hi));
+                                let lo = pair[0]
+                                    .as_f64()
+                                    .ok_or("Prediction lo must be a finite number")?;
+                                let hi = pair[1]
+                                    .as_f64()
+                                    .ok_or("Prediction hi must be a finite number")?;
+                                pred_table.insert(
+                                    (eid.clone(), hid.clone()),
+                                    checked_interval(lo, hi, "oed_prediction")?,
+                                );
                             }
                         }
                     }
@@ -942,12 +991,26 @@ fn dispatch_tool(name: &str, args: &Value, runtime: &OrganonAgentRuntime) -> Res
                 .get("step_h")
                 .and_then(|v| v.as_str())
                 .ok_or("Missing step_h string")?;
-            let steps = args.get("steps").and_then(|v| v.as_u64()).unwrap_or(10) as usize;
+            let steps = args.get("steps").and_then(|v| v.as_u64()).unwrap_or(10);
+            if steps == 0 || steps > 5_000 {
+                return Err("steps must be in 1..=5000".to_string());
+            }
+            let steps = steps as usize;
             let grid_den = args
                 .get("grid_den")
                 .and_then(|v| v.as_u64())
                 .unwrap_or(10_000);
-            let order = args.get("order").and_then(|v| v.as_u64()).unwrap_or(1) as u8;
+            if grid_den == 0 {
+                return Err("grid_den must be > 0".to_string());
+            }
+            let order = args.get("order").and_then(|v| v.as_u64()).unwrap_or(1);
+            if order != 1 && order != 2 {
+                return Err(format!(
+                    "Unsupported Picard order {}; expected 1 or 2",
+                    order
+                ));
+            }
+            let order = order as u8;
 
             let mut y0 = Vec::with_capacity(y0_json.len());
             for iv in y0_json {
@@ -959,6 +1022,9 @@ fn dispatch_tool(name: &str, args: &Value, runtime: &OrganonAgentRuntime) -> Res
                     .map_err(|e| e.to_string())?;
                 let hi = parse_decimal_exact(pair[1].as_str().ok_or("hi must be str")?)
                     .map_err(|e| e.to_string())?;
+                if lo > hi {
+                    return Err(format!("Inverted rational interval [{}, {}] in y0", lo, hi));
+                }
                 y0.push(RationalInterval::new(lo, hi));
             }
             let h = parse_decimal_exact(step_h_str).map_err(|e| e.to_string())?;
@@ -1088,13 +1154,7 @@ fn dispatch_tool(name: &str, args: &Value, runtime: &OrganonAgentRuntime) -> Res
                 .map(|st| {
                     st.y_end
                         .iter()
-                        .map(|iv| {
-                            let lo = iv.lo.numer().to_string().parse::<f64>().unwrap_or(0.0)
-                                / iv.lo.denom().to_string().parse::<f64>().unwrap_or(1.0);
-                            let hi = iv.hi.numer().to_string().parse::<f64>().unwrap_or(0.0)
-                                / iv.hi.denom().to_string().parse::<f64>().unwrap_or(1.0);
-                            [lo, hi]
-                        })
+                        .map(|iv| [rat_to_f64_lossy(&iv.lo), rat_to_f64_lossy(&iv.hi)])
                         .collect()
                 })
                 .unwrap_or_default();
@@ -1118,10 +1178,11 @@ fn dispatch_tool(name: &str, args: &Value, runtime: &OrganonAgentRuntime) -> Res
                 .get("mode")
                 .and_then(|v| v.as_str())
                 .unwrap_or("direct");
-            let max_iters = args
+            let max_iters = (args
                 .get("max_iters")
                 .and_then(|v| v.as_u64())
-                .unwrap_or(1500) as usize;
+                .unwrap_or(1500) as usize)
+                .clamp(1, 50_000);
 
             let parse_poly_rat = |val: &Value| -> Result<PolyRat, String> {
                 let mut out = Vec::new();
@@ -1257,7 +1318,7 @@ fn discover_lean_dir() -> PathBuf {
     if let Ok(v) = std::env::var("ORGANON_LEAN_DIR") {
         return PathBuf::from(v);
     }
-    // Walk up from current working directory and executable directory to locate `lean/lakefile.lean`
+    // Walk up from current working directory and executable directory to locate `lean/lakefile.toml` or `lean/lakefile.lean`
     let mut roots = Vec::new();
     if let Ok(cwd) = std::env::current_dir() {
         roots.push(cwd);
@@ -1271,7 +1332,9 @@ fn discover_lean_dir() -> PathBuf {
         let mut cur = Some(root.as_path());
         while let Some(dir) = cur {
             let candidate = dir.join("lean");
-            if candidate.join("lakefile.lean").is_file() {
+            if candidate.join("lakefile.toml").is_file()
+                || candidate.join("lakefile.lean").is_file()
+            {
                 return candidate;
             }
             cur = dir.parent();
@@ -1299,6 +1362,10 @@ fn main() {
     }
 
     let lean_dir = discover_lean_dir();
+    let repo_root = lean_dir
+        .parent()
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| PathBuf::from("."));
     let daemon_bin = std::env::var("ORGANON_DAEMON_BIN")
         .map(PathBuf::from)
         .unwrap_or_else(|_| lean_dir.join(".lake/build/bin/organon-daemon"));
@@ -1307,14 +1374,88 @@ fn main() {
     let runtime = OrganonAgentRuntime::new(lean_dir, daemon_bin, tcb_hash);
 
     let stdin = io::stdin();
+    let mut reader = stdin.lock();
     let mut stdout = io::stdout();
 
-    for line in stdin.lock().lines().map_while(Result::ok) {
+    loop {
+        let mut raw_bytes = Vec::new();
+        let n_read = match (&mut reader)
+            .take((MAX_RPC_LINE_BYTES + 1) as u64)
+            .read_until(b'\n', &mut raw_bytes)
+        {
+            Ok(0) => break,
+            Ok(n) => n,
+            Err(_) => break,
+        };
+        if n_read > MAX_RPC_LINE_BYTES {
+            // Drain remainder of oversized line with ZERO heap allocation so framing stays synchronized
+            if !raw_bytes.ends_with(b"\n") {
+                loop {
+                    let avail = match reader.fill_buf() {
+                        Ok([]) | Err(_) => break,
+                        Ok(buf) => buf,
+                    };
+                    if let Some(nl_pos) = avail.iter().position(|&b| b == b'\n') {
+                        reader.consume(nl_pos + 1);
+                        break;
+                    }
+                    let len = avail.len();
+                    reader.consume(len);
+                }
+            }
+            let err_resp = JsonRpcResp {
+                jsonrpc: "2.0",
+                id: Value::Null,
+                result: None,
+                error: Some(json!({
+                    "code": -32600,
+                    "message": format!("Request exceeded maximum RPC frame size ({} bytes)", MAX_RPC_LINE_BYTES)
+                })),
+            };
+            if let Ok(s) = serde_json::to_string(&err_resp) {
+                let _ = writeln!(stdout, "{}", s);
+                let _ = stdout.flush();
+            }
+            continue;
+        }
+        let line = match String::from_utf8(raw_bytes) {
+            Ok(s) => s,
+            Err(_) => {
+                let err_resp = JsonRpcResp {
+                    jsonrpc: "2.0",
+                    id: Value::Null,
+                    result: None,
+                    error: Some(
+                        json!({ "code": -32700, "message": "Invalid UTF-8 in JSON-RPC request" }),
+                    ),
+                };
+                if let Ok(s) = serde_json::to_string(&err_resp) {
+                    let _ = writeln!(stdout, "{}", s);
+                    let _ = stdout.flush();
+                }
+                continue;
+            }
+        };
         if line.trim().is_empty() {
             continue;
         }
-        let Ok(req) = serde_json::from_str::<JsonRpcReq>(&line) else {
-            continue;
+        let req = match serde_json::from_str::<JsonRpcReq>(&line) {
+            Ok(r) => r,
+            Err(e) => {
+                let err_resp = JsonRpcResp {
+                    jsonrpc: "2.0",
+                    id: Value::Null,
+                    result: None,
+                    error: Some(
+                        json!({ "code": -32700, "message": format!("Parse error: {}", e) }),
+                    ),
+                };
+                if let Ok(s) = serde_json::to_string(&err_resp) {
+                    let _ = writeln!(stdout, "{}", s);
+                    let _ = stdout.flush();
+                }
+                continue;
+            }
         };
         let Some(id) = req.id else {
             continue; // JSON-RPC notification (no response expected)
@@ -1355,7 +1496,7 @@ fn main() {
             },
             "resources/read" => {
                 let uri = req.params.get("uri").and_then(|v| v.as_str()).unwrap_or("");
-                match read_resource(uri) {
+                match read_resource(uri, &repo_root) {
                     Ok(payload) => JsonRpcResp {
                         jsonrpc: "2.0",
                         id,
@@ -1417,8 +1558,11 @@ fn main() {
                     Err(msg) => JsonRpcResp {
                         jsonrpc: "2.0",
                         id,
-                        result: None,
-                        error: Some(json!({ "code": -32602, "message": msg })),
+                        result: Some(json!({
+                            "isError": true,
+                            "content": [{ "type": "text", "text": msg }]
+                        })),
+                        error: None,
                     },
                 }
             }

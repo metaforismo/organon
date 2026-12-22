@@ -1,6 +1,6 @@
 /-
   OrganonKernel.Poly.SOS
-  Zero-Mathlib Multivariate Sum-of-Squares & Positivstellensatz (Schmüdgen/Putinar)
+  Zero-Dependency Multivariate Sum-of-Squares & Positivstellensatz (Schmüdgen/Putinar)
   in pure Lean 4 Init.
   Proved universally over EVERY ordered commutative ring (`OrderedCommRing R`, including
   `Int`, `ExactRat` (ℚ), and any real continuum `ℝ` instantiated externally) — NOT restricted
@@ -350,7 +350,7 @@ theorem refutation_no_feasible_state (cert : PositivstellensatzCert)
 /-- Minimal zero-dependency setoid-based Ordered Commutative Ring interface (pure Lean 4 Init).
     Any algebraic identity `target = ∑ w_i q_i² + ∑ s_i g_i + ∑ λ_j h_j` verified by
     `isPositivstellensatzCert` proves non-negativity over EVERY `OrderedCommRing R`:
-    `Int`, `ExactRat` (`ℚ`, dense in `ℝ`), and `ℝ` itself (via `lean-bridge` or Mathlib). -/
+    `Int`, `ExactRat` (`ℚ`), and `ℝ` itself (via an external ordered-ring instance). -/
 class OrderedCommRing (R : Type u) where
   equiv : R → R → Prop
   zero : R
@@ -378,6 +378,7 @@ class OrderedCommRing (R : Type u) where
   mul_add : ∀ a b c, equiv (mul a (add b c)) (add (mul a b) (mul a c))
   add_mul : ∀ a b c, equiv (mul (add a b) c) (add (mul a c) (mul b c))
   ofInt_zero : equiv (ofInt 0) zero
+  ofInt_one : equiv (ofInt 1) one
   ofInt_add : ∀ x y, equiv (ofInt (x + y)) (add (ofInt x) (ofInt y))
   ofInt_mul : ∀ x y, equiv (ofInt (x * y)) (mul (ofInt x) (ofInt y))
   le_zero_self : le zero zero
@@ -385,6 +386,7 @@ class OrderedCommRing (R : Type u) where
   mul_nonneg : ∀ {a b}, le zero a → le zero b → le zero (mul a b)
   sq_nonneg : ∀ a, le zero (mul a a)
   ofInt_nonneg : ∀ {z : Int}, 0 ≤ z → le zero (ofInt z)
+  le_of_mul_pos_int : ∀ {z : Int} {y : R}, 0 < z → le zero (mul (ofInt z) y) → le zero y
   not_le_zero_neg_one : ¬ le zero (ofInt (-1))
 
 section OrderedRingSoundness
@@ -754,6 +756,22 @@ theorem positivstellensatz_sound_ring (target : Poly) (cert : Positivstellensatz
     exact hOuter
   exact OrderedCommRing.le_of_equiv_right h01 (OrderedCommRing.equiv_trans hExpand hEvalEq)
 
+/-- Universal Scaled Positivstellensatz Soundness over EVERY Ordered Commutative Ring `R`:
+    if `scale > 0` and `isPositivstellensatzCert (scalePoly scale target) cert = true`,
+    then `0 ≤ evalPolyR env target` directly on the UNSCALED polynomial `target`! -/
+theorem positivstellensatz_sound_scaled_ring (scale : Int) (hScale : 0 < scale)
+    (target : Poly) (cert : PositivstellensatzCert)
+    (hCert : isPositivstellensatzCert (scalePoly scale target) cert = true)
+    (env : Nat → R)
+    (hIneq : ∀ t ∈ cert.ineqTerms, OrderedCommRing.le OrderedCommRing.zero (evalPolyR env t.2))
+    (hEq   : ∀ t ∈ cert.eqTerms, evalPolyR env t.2 ≃ OrderedCommRing.zero) :
+    OrderedCommRing.le OrderedCommRing.zero (evalPolyR env target) := by
+  have hScaled := positivstellensatz_sound_ring (scalePoly scale target) cert hCert env hIneq hEq
+  have hMulNonneg : OrderedCommRing.le OrderedCommRing.zero
+      (OrderedCommRing.ofInt scale ⊠ evalPolyR env target) :=
+    OrderedCommRing.le_of_equiv_right hScaled (evalPolyR_scalePoly env scale target)
+  exact OrderedCommRing.le_of_mul_pos_int hScale hMulNonneg
+
 /-- Universal Refutation Corollary over EVERY Ordered Commutative Ring `R` (`ℤⁿ`, `ℚⁿ`, `ℝⁿ`). -/
 theorem refutation_no_feasible_state_ring (cert : PositivstellensatzCert)
     (hCert : isPositivstellensatzCert [([], -1)] cert = true)
@@ -906,6 +924,7 @@ instance instOrderedCommRingExactRat : OrderedCommRing ExactRat where
   mul_add := rat_mul_add
   add_mul := rat_add_mul
   ofInt_zero := rfl
+  ofInt_one := rfl
   ofInt_add := fun x y => by
     change (x + y) * ((1 * 1 : Nat) : Int) = (x * 1 + y * 1) * 1
     simp
@@ -922,10 +941,66 @@ instance instOrderedCommRingExactRat : OrderedCommRing ExactRat where
   sq_nonneg := rat_sq_nonneg
   ofInt_nonneg := fun {z} hz => by
     change (0 : Int) * (1 : Nat) ≤ z * (1 : Nat); omega
+  le_of_mul_pos_int := fun {z} {y} hz hmul => by
+    change (0 : Int) * ((1 * y.den : Nat) : Int) ≤ (z * y.num) * (1 : Nat) at hmul
+    change (0 : Int) * y.den ≤ y.num * (1 : Nat)
+    have hzy : 0 ≤ z * y.num := by omega
+    have hy : 0 ≤ y.num := Classical.byContradiction fun hnot => by
+      have hneg : y.num < 0 := Int.lt_of_not_ge hnot
+      have hlt : z * y.num < 0 := by
+        have hpos : 0 < z * (-y.num) := Int.mul_pos hz (by omega)
+        rw [Int.mul_neg] at hpos
+        omega
+      omega
+    omega
   not_le_zero_neg_one := by
     change ¬ ((0 : Int) * (1 : Nat) ≤ (-1 : Int) * (1 : Nat)); omega
 
-/-- Exact Rational Positivstellensatz Soundness (`ℚⁿ`, dense in `ℝⁿ`):
+/-- Exact Integer `OrderedCommRing` instance (`ℤⁿ`). -/
+instance instOrderedCommRingInt : OrderedCommRing Int where
+  equiv := Eq
+  zero := 0
+  one := 1
+  add := (· + ·)
+  mul := (· * ·)
+  ofInt := fun z => z
+  le := (· ≤ ·)
+  equiv_refl := fun _ => rfl
+  equiv_symm := Eq.symm
+  equiv_trans := Eq.trans
+  add_congr := fun h1 h2 => by rw [h1, h2]
+  mul_congr := fun h1 h2 => by rw [h1, h2]
+  le_of_equiv_right := fun hle heq => heq ▸ hle
+  add_comm := Int.add_comm
+  add_assoc := Int.add_assoc
+  zero_add := Int.zero_add
+  add_zero := Int.add_zero
+  mul_comm := Int.mul_comm
+  mul_assoc := Int.mul_assoc
+  one_mul := Int.one_mul
+  mul_one := Int.mul_one
+  zero_mul := Int.zero_mul
+  mul_zero := Int.mul_zero
+  mul_add := Int.mul_add
+  add_mul := Int.add_mul
+  ofInt_zero := rfl
+  ofInt_one := rfl
+  ofInt_add := fun _ _ => rfl
+  ofInt_mul := fun _ _ => rfl
+  le_zero_self := Int.le_refl 0
+  add_nonneg := Int.add_nonneg
+  mul_nonneg := Int.mul_nonneg
+  sq_nonneg := int_sq_nonneg
+  ofInt_nonneg := fun hz => hz
+  le_of_mul_pos_int := fun {z} {y} hz hmul => Classical.byContradiction fun hnot => by
+    dsimp only at hmul hnot
+    have hyneg : y < 0 := Int.lt_of_not_ge hnot
+    have hpos : 0 < z * (-y) := Int.mul_pos hz (by omega)
+    rw [Int.mul_neg] at hpos
+    omega
+  not_le_zero_neg_one := by decide
+
+/-- Exact Rational Positivstellensatz Soundness (`ℚⁿ`):
     `isPositivstellensatzCert target cert = true` proves `0 ≤ target(x)` at EVERY rational point `x ∈ ℚⁿ`. -/
 theorem positivstellensatz_sound_rat (target : Poly) (cert : PositivstellensatzCert)
     (hCert : isPositivstellensatzCert target cert = true)
@@ -934,6 +1009,18 @@ theorem positivstellensatz_sound_rat (target : Poly) (cert : PositivstellensatzC
     (hEq   : ∀ t ∈ cert.eqTerms, ExactRat.eq (evalPolyR env t.2) ExactRat.zero) :
     ExactRat.zero ≤ evalPolyR env target :=
   positivstellensatz_sound_ring target cert hCert env hIneq hEq
+
+/-- Exact Rational Scaled Positivstellensatz Soundness (`ℚⁿ`):
+    `isPositivstellensatzCert (scalePoly scale target) cert = true` with `0 < scale`
+    proves `0 ≤ evalPolyR env target` directly on the UNSCALED polynomial `target`. -/
+theorem positivstellensatz_sound_scaled_rat (scale : Int) (hScale : 0 < scale)
+    (target : Poly) (cert : PositivstellensatzCert)
+    (hCert : isPositivstellensatzCert (scalePoly scale target) cert = true)
+    (env : Nat → ExactRat)
+    (hIneq : ∀ t ∈ cert.ineqTerms, ExactRat.zero ≤ evalPolyR env t.2)
+    (hEq   : ∀ t ∈ cert.eqTerms, ExactRat.eq (evalPolyR env t.2) ExactRat.zero) :
+    ExactRat.zero ≤ evalPolyR env target :=
+  positivstellensatz_sound_scaled_ring scale hScale target cert hCert env hIneq hEq
 
 /-- Exact Rational Refutation Corollary: if `-1` has a Positivstellensatz certificate,
     NO feasible rational point `x ∈ ℚⁿ` satisfies the constraints. -/

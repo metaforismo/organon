@@ -46,6 +46,12 @@ where
     let mut best: Option<DiscriminatingExperimentPlan> = None;
 
     for exp in experiments {
+        if !exp.sensor_half_width.is_finite()
+            || exp.sensor_half_width < 0.0
+            || !exp.lab_cost.is_finite()
+        {
+            continue;
+        }
         let preds: Vec<Interval> = hypotheses
             .iter()
             .map(|h| predict_interval(h, exp))
@@ -64,8 +70,9 @@ where
         let mut max_surviving = 0usize;
         for (_, delta) in events {
             active += delta;
-            if (active as usize) > max_surviving {
-                max_surviving = active as usize;
+            let active_u = active.max(0) as usize;
+            if active_u > max_surviving {
+                max_surviving = active_u;
             }
         }
         let worst_case_falsified = k.saturating_sub(max_surviving);

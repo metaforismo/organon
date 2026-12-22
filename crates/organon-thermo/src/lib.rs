@@ -13,11 +13,11 @@ use num_integer::Integer;
 use num_rational::BigRational;
 use num_traits::{One, Signed, Zero};
 use organon_certgen::sparse_rref::{
-    audit_wegscheider_detailed_balance, sparse_exact_right_nullspace, WegscheiderViolation,
+    audit_wegscheider_from_cycles, sparse_exact_right_nullspace, WegscheiderViolation,
 };
-use organon_ir::{MathExpr, Reaction, ScientificModel, SpeciesRole};
+use organon_ir::{MathExpr, Reaction, ScientificModel, Species, SpeciesRole};
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum FarkasThermoVerdict {
@@ -44,7 +44,7 @@ pub fn audit_model_second_law(model: &ScientificModel) -> FarkasThermoVerdict {
     let dyn_species: Vec<String> = model
         .species
         .iter()
-        .filter(|s| s.role == SpeciesRole::Dynamic)
+        .filter(|s| s.role == SpeciesRole::Dynamic && !s.is_empty_set_placeholder())
         .map(|s| s.id.clone())
         .collect();
     let dyn_set: BTreeSet<&str> = dyn_species.iter().map(|s| s.as_str()).collect();
@@ -55,7 +55,7 @@ pub fn audit_model_second_law(model: &ScientificModel) -> FarkasThermoVerdict {
         .collect();
 
     let n = dyn_species.len();
-    let mut internal_cols: Vec<Vec<BigRational>> = Vec::new();
+    let mut internal_sparse_cols: Vec<Vec<(usize, BigRational)>> = Vec::new();
     let mut internal_rxn_ids: Vec<String> = Vec::new();
     let mut exchange_skipped = 0usize;
 
@@ -67,35 +67,30 @@ pub fn audit_model_second_law(model: &ScientificModel) -> FarkasThermoVerdict {
             exchange_skipped += 1;
             continue;
         }
-        let mut col = vec![BigRational::zero(); n];
+        let mut col_map: BTreeMap<usize, BigRational> = BTreeMap::new();
         for r in &rxn.reactants {
             if let Some(&i) = idx_map.get(r.species_id.as_str()) {
-                col[i] -= &r.stoichiometry;
+                *col_map.entry(i).or_insert_with(BigRational::zero) -= &r.stoichiometry;
             }
         }
         for p in &rxn.products {
             if let Some(&i) = idx_map.get(p.species_id.as_str()) {
-                col[i] += &p.stoichiometry;
+                *col_map.entry(i).or_insert_with(BigRational::zero) += &p.stoichiometry;
             }
         }
-        if col.iter().all(|q| q.is_zero()) {
+        let col: Vec<(usize, BigRational)> =
+            col_map.into_iter().filter(|(_, q)| !q.is_zero()).collect();
+        if col.is_empty() {
             // Pure catalytic null column (E -> E) is skipped rather than treated as perpetual motion
             exchange_skipped += 1;
             continue;
         }
-        internal_cols.push(col);
+        internal_sparse_cols.push(col);
         internal_rxn_ids.push(rxn.id.clone());
     }
 
-    let r = internal_cols.len();
-    let mut n_irrev = vec![vec![BigRational::zero(); r]; n];
-    for (j, col) in internal_cols.iter().enumerate() {
-        for i in 0..n {
-            n_irrev[i][j] = col[i].clone();
-        }
-    }
-
-    match decide_second_law_exact(&n_irrev) {
+    let r = internal_sparse_cols.len();
+    match decide_second_law_sparse(n, &internal_sparse_cols) {
         FarkasThermoVerdict::ThermodynamicallyConsistent {
             chemical_potentials_mu,
             ..
@@ -136,10 +131,6 @@ pub fn decide_second_law_exact(n_irrev: &[Vec<BigRational>]) -> FarkasThermoVerd
             exchange_irrev_skipped: 0,
         };
     }
-
-    // 1. O(nnz) Antiparallel 2-reaction futile-cycle short-circuit:
-    //    If two columns satisfy `col_a = -alpha * col_b` for exact `alpha > 0`, immediately return
-    //    the exact integer flux counterexample `v_a, v_b > 0` (scales to 10,000+ genome-scale rxns in < 2ms!).
     let mut sparse_cols: Vec<Vec<(usize, BigRational)>> = vec![Vec::new(); r];
     for (i, row) in n_irrev.iter().enumerate() {
         for (j, val) in row.iter().enumerate() {
@@ -148,6 +139,42 @@ pub fn decide_second_law_exact(n_irrev: &[Vec<BigRational>]) -> FarkasThermoVerd
             }
         }
     }
+    decide_second_law_sparse(n, &sparse_cols)
+}
+
+/// Sparse exact Farkas dichotomy over `ℚ` with zero dense `n × r` pre-allocation,
+/// O(nnz) antiparallel cycle short-circuit, O(nnz) adjacency-list dead-end peeling,
+/// and compacted Phase-I Bland Simplex restricted strictly to the unpeeled core.
+pub fn decide_second_law_sparse(
+    n: usize,
+    sparse_cols_in: &[Vec<(usize, BigRational)>],
+) -> FarkasThermoVerdict {
+    let r = sparse_cols_in.len();
+    if r == 0 || n == 0 {
+        return FarkasThermoVerdict::ThermodynamicallyConsistent {
+            chemical_potentials_mu: vec!["0".to_string(); n],
+            internal_irrev_count: r,
+            exchange_irrev_skipped: 0,
+        };
+    }
+
+    // Canonicalize columns (merge duplicates, sort by species index, drop zeros) so public API
+    // callers passing unsorted entries or leading zeros can never divide by zero or miss pairs.
+    let sparse_cols: Vec<Vec<(usize, BigRational)>> = sparse_cols_in
+        .iter()
+        .map(|col| {
+            let mut m: BTreeMap<usize, BigRational> = BTreeMap::new();
+            for (s, q) in col {
+                if *s < n && !q.is_zero() {
+                    *m.entry(*s).or_insert_with(BigRational::zero) += q;
+                }
+            }
+            m.into_iter().filter(|(_, q)| !q.is_zero()).collect()
+        })
+        .collect();
+    let sparse_cols = &sparse_cols;
+
+    // 1. O(nnz) Antiparallel 2-reaction futile-cycle short-circuit
     let mut norm_map: BTreeMap<Vec<(usize, BigRational)>, (usize, BigRational)> = BTreeMap::new();
     for (j, col) in sparse_cols.iter().enumerate() {
         let Some((_, first_val)) = col.first() else {
@@ -158,7 +185,6 @@ pub fn decide_second_law_exact(n_irrev: &[Vec<BigRational>]) -> FarkasThermoVerd
             col.iter().map(|(i, v)| (*i, v / &scale)).collect();
         let norm_neg: Vec<(usize, BigRational)> = norm_pos.iter().map(|(i, v)| (*i, -v)).collect();
         if let Some((i_match, scale_i)) = norm_map.get(&norm_neg) {
-            // scale_i * norm_neg + scale * norm_pos == 0  =>  v_i = scale, v_j = scale_i
             let lcm_d = scale.denom().lcm(scale_i.denom());
             let vi = (scale.numer() * (&lcm_d / scale.denom())).abs();
             let vj = (scale_i.numer() * (&lcm_d / scale_i.denom())).abs();
@@ -179,106 +205,125 @@ pub fn decide_second_law_exact(n_irrev: &[Vec<BigRational>]) -> FarkasThermoVerd
         norm_map.entry(norm_pos).or_insert((j, scale));
     }
 
-    // 2. O(nnz) Iterative dead-end topological peeling:
-    //    Any species with ONLY positive or ONLY negative incident active reactions can never
-    //    reach net-zero balance under `v >= 0`, so every incident reaction must have `v_j = 0`.
-    let mut active_rxn = vec![true; r];
-    let mut peel_order: Vec<(usize, bool)> = Vec::new(); // (species_idx, only_produced)
-    let mut active_sp = vec![true; n];
-    loop {
-        let mut changed = false;
-        for s in 0..n {
-            if !active_sp[s] {
-                continue;
+    // 2. O(nnz) Queue-driven topological dead-end peeling via sparse species adjacency lists
+    let mut sp_adj: Vec<Vec<(usize, bool)>> = vec![Vec::new(); n]; // (rxn_idx, is_pos)
+    let mut pos_deg = vec![0usize; n];
+    let mut neg_deg = vec![0usize; n];
+    for (j, col) in sparse_cols.iter().enumerate() {
+        for &(s, ref q) in col {
+            if q.is_positive() {
+                sp_adj[s].push((j, true));
+                pos_deg[s] += 1;
+            } else if q.is_negative() {
+                sp_adj[s].push((j, false));
+                neg_deg[s] += 1;
             }
-            let mut has_pos = false;
-            let mut has_neg = false;
-            for j in 0..r {
-                if !active_rxn[j] {
-                    continue;
-                }
-                if n_irrev[s][j].is_positive() {
-                    has_pos = true;
-                } else if n_irrev[s][j].is_negative() {
-                    has_neg = true;
-                }
-            }
-            if !has_pos && !has_neg {
-                active_sp[s] = false;
-                continue;
-            }
-            if has_pos != has_neg {
-                // Dead-end species! Peel all incident active reactions
-                active_sp[s] = false;
-                peel_order.push((s, has_pos));
-                for j in 0..r {
-                    if active_rxn[j] && !n_irrev[s][j].is_zero() {
-                        active_rxn[j] = false;
-                    }
-                }
-                changed = true;
-            }
-        }
-        if !changed {
-            break;
         }
     }
 
-    // Check if the entire network peeled cleanly (100% acyclic — construct exact integer mu in O(nnz)!)
-    let rem_rxns: Vec<usize> = (0..r).filter(|&j| active_rxn[j]).collect();
-    if rem_rxns.is_empty() {
-        // Assign strictly decreasing chemical potentials in reverse peeling order:
-        // If species `s` was peeled when only_produced (nu[s,j] > 0), setting `mu[s]` sufficiently
-        // negative makes `mu^T N_j < 0` for all reactions peeled by `s`; if only_consumed (nu[s,j] < 0),
-        // setting `mu[s]` sufficiently positive makes `mu^T N_j < 0`!
-        let mut mu = vec![BigInt::zero(); n];
-        // Scale columns to integers once for exact potential construction
-        let mut col_ints: Vec<Vec<(usize, BigInt)>> = Vec::with_capacity(r);
-        for col in &sparse_cols {
-            let mut lcm_d = BigInt::one();
-            for (_, q) in col {
-                lcm_d = lcm_d.lcm(q.denom());
-            }
-            col_ints.push(
-                col.iter()
-                    .map(|(i, q)| (*i, q.numer() * (&lcm_d / q.denom())))
-                    .collect(),
-            );
+    let mut active_rxn = vec![true; r];
+    let mut active_sp = vec![true; n];
+    // Each entry: (peeled_species, only_produced, reactions_peeled_at_this_step)
+    let mut peel_order: Vec<(usize, bool, Vec<usize>)> = Vec::new();
+    // Use FIFO VecDeque (BFS layer-by-layer peeling) so reverse potential depth is minimized!
+    let mut queue: VecDeque<usize> = (0..n)
+        .filter(|&s| (pos_deg[s] > 0) != (neg_deg[s] > 0))
+        .collect();
+    for s in 0..n {
+        if pos_deg[s] == 0 && neg_deg[s] == 0 {
+            active_sp[s] = false;
         }
-        let mut assigned = vec![false; n];
-        for &(s, only_produced) in peel_order.iter().rev() {
-            // Find max required magnitude across all reactions touching `s` whose other species are already assigned
-            let mut req = BigInt::one();
-            for col in &col_ints {
+    }
+
+    while let Some(s) = queue.pop_front() {
+        if !active_sp[s] {
+            continue;
+        }
+        let has_pos = pos_deg[s] > 0;
+        let has_neg = neg_deg[s] > 0;
+        if !has_pos && !has_neg {
+            active_sp[s] = false;
+            continue;
+        }
+        if has_pos == has_neg {
+            continue;
+        }
+        active_sp[s] = false;
+        let mut peeled_rxns = Vec::new();
+        for &(j, _) in &sp_adj[s] {
+            if !active_rxn[j] {
+                continue;
+            }
+            active_rxn[j] = false;
+            peeled_rxns.push(j);
+            for &(other_s, ref q) in &sparse_cols[j] {
+                if q.is_positive() {
+                    pos_deg[other_s] = pos_deg[other_s].saturating_sub(1);
+                } else if q.is_negative() {
+                    neg_deg[other_s] = neg_deg[other_s].saturating_sub(1);
+                }
+                if active_sp[other_s] && ((pos_deg[other_s] > 0) != (neg_deg[other_s] > 0)) {
+                    queue.push_back(other_s);
+                }
+            }
+        }
+        if !peeled_rxns.is_empty() {
+            peel_order.push((s, has_pos, peeled_rxns));
+        }
+    }
+
+    // Scale columns to integers once for exact potential lifting & verification
+    let mut col_ints: Vec<Vec<(usize, BigInt)>> = Vec::with_capacity(r);
+    for col in sparse_cols {
+        let mut lcm_d = BigInt::one();
+        for (_, q) in col {
+            lcm_d = lcm_d.lcm(q.denom());
+        }
+        col_ints.push(
+            col.iter()
+                .map(|(i, q)| (*i, q.numer() * (&lcm_d / q.denom())))
+                .collect(),
+        );
+    }
+
+    // Helper: inductively lift chemical potentials through reverse peeling order.
+    // Every non-peeled species (core species + zero-degree endpoints) starts assigned (0 or core_mu).
+    // At each step `(s, only_produced, peeled_rxns)`, setting `mu[s] = ±req` yields
+    // `mu[s] * nu[s, j] + rest_dot = rest_dot - req * |nu[s, j]| < 0` iff `req * |nu[s, j]| > rest_dot`.
+    // Using tight `rest_dot / |nu_s| + 1` (only when `rest_dot >= 0`) keeps potentials linear instead of exponential!
+    let lift_peeled_mu = |base_mu: &mut [BigInt]| -> bool {
+        for (s, only_produced, peeled_rxns) in peel_order.iter().rev() {
+            let mut req = BigInt::zero();
+            for &j in peeled_rxns {
+                let col = &col_ints[j];
                 let mut nu_s = BigInt::zero();
                 let mut rest_dot = BigInt::zero();
-                let mut all_others_done = true;
                 for (sp_i, nu) in col {
-                    if *sp_i == s {
+                    if *sp_i == *s {
                         nu_s = nu.clone();
-                    } else if assigned[*sp_i] {
-                        rest_dot += &mu[*sp_i] * nu;
                     } else {
-                        all_others_done = false;
+                        rest_dot += &base_mu[*sp_i] * nu;
                     }
                 }
-                if !nu_s.is_zero() && all_others_done {
-                    // Need `mu[s] * nu_s + rest_dot < 0`
-                    let mag = (rest_dot.abs() / nu_s.abs()) + BigInt::from(2);
-                    if mag > req {
-                        req = mag;
+                if !nu_s.is_zero() && !rest_dot.is_negative() {
+                    let needed = (&rest_dot / nu_s.abs()) + BigInt::one();
+                    if needed > req {
+                        req = needed;
                     }
                 }
             }
-            mu[s] = if only_produced { -req } else { req };
-            assigned[s] = true;
+            base_mu[*s] = if *only_produced { -req } else { req };
         }
-        // Double-check every single reaction satisfies `mu^T N_j < 0`; if verified, return immediately!
-        let all_neg = col_ints.iter().all(|col| {
-            let dot: BigInt = col.iter().map(|(i, nu)| &mu[*i] * nu).sum();
+        col_ints.iter().all(|col| {
+            let dot: BigInt = col.iter().map(|(i, nu)| &base_mu[*i] * nu).sum();
             dot.is_negative()
-        });
-        if all_neg {
+        })
+    };
+
+    let rem_rxns: Vec<usize> = (0..r).filter(|&j| active_rxn[j]).collect();
+    if rem_rxns.is_empty() {
+        let mut mu = vec![BigInt::zero(); n];
+        if lift_peeled_mu(&mut mu) {
             return FarkasThermoVerdict::ThermodynamicallyConsistent {
                 chemical_potentials_mu: mu.into_iter().map(|v| v.to_string()).collect(),
                 internal_irrev_count: r,
@@ -287,41 +332,57 @@ pub fn decide_second_law_exact(n_irrev: &[Vec<BigRational>]) -> FarkasThermoVerd
         }
     }
 
-    // Phase-I LP variables:
-    //   [0 .. r)           : v_0 .. v_{r-1}   (cost 0)
-    //   [r]                : a_0              (cost 1, initial basis row 0)
-    //   [r+1 .. r+1+n)     : a_1^+ .. a_n^+   (cost 1, initial basis rows 1..n)
-    //   [r+1+n .. r+1+2n)  : a_1^- .. a_n^-   (cost 1)
-    let col_a0 = r;
-    let col_ap_start = r + 1;
-    let col_am_start = r + 1 + n;
-    let total_vars = r + 1 + 2 * n;
+    // 3. Compact Phase-I Simplex onto ONLY the unpeeled core `(rem_sp, rem_rxns)`!
+    let mut rem_sp_set: BTreeSet<usize> = BTreeSet::new();
+    for &j in &rem_rxns {
+        for &(s, _) in &sparse_cols[j] {
+            rem_sp_set.insert(s);
+        }
+    }
+    let rem_sp: Vec<usize> = rem_sp_set.into_iter().collect();
+    let sp_to_sub: HashMap<usize, usize> = rem_sp
+        .iter()
+        .enumerate()
+        .map(|(sub, &orig)| (orig, sub))
+        .collect();
+
+    let n_sub = rem_sp.len();
+    let r_sub = rem_rxns.len();
+
+    let col_a0 = r_sub;
+    let col_ap_start = r_sub + 1;
+    let col_am_start = r_sub + 1 + n_sub;
+    let total_vars = r_sub + 1 + 2 * n_sub;
     let rhs_col = total_vars;
-    let m = n + 1;
+    let m = n_sub + 1;
 
     let zero = BigRational::zero();
     let one = BigRational::one();
     let mut tab = vec![vec![zero.clone(); total_vars + 1]; m + 1];
 
     // Row 0: ∑ v_j + a_0 = 1
-    for cell in tab[0].iter_mut().take(r) {
+    for cell in tab[0].iter_mut().take(r_sub) {
         *cell = one.clone();
     }
     tab[0][col_a0] = one.clone();
     tab[0][rhs_col] = one.clone();
 
-    // Rows 1..n: N[i][j] v_j + a_i^+ - a_i^- = 0
-    for i in 0..n {
-        for j in 0..r {
-            tab[i + 1][j] = n_irrev[i][j].clone();
+    // Rows 1..n_sub: N_sub[i][j] v_j + a_i^+ - a_i^- = 0
+    for (sub_j, &orig_j) in rem_rxns.iter().enumerate() {
+        for &(orig_s, ref q) in &sparse_cols[orig_j] {
+            if let Some(&sub_s) = sp_to_sub.get(&orig_s) {
+                tab[sub_s + 1][sub_j] = q.clone();
+            }
         }
+    }
+    for i in 0..n_sub {
         tab[i + 1][col_ap_start + i] = one.clone();
         tab[i + 1][col_am_start + i] = -one.clone();
     }
 
     // Objective row m: minimize a_0 + ∑ (a_i^+ + a_i^-), reduced against initial basis
     tab[m][col_a0] = one.clone();
-    for i in 0..n {
+    for i in 0..n_sub {
         tab[m][col_ap_start + i] = one.clone();
         tab[m][col_am_start + i] = one.clone();
     }
@@ -334,7 +395,7 @@ pub fn decide_second_law_exact(n_irrev: &[Vec<BigRational>]) -> FarkasThermoVerd
 
     let mut basis: Vec<usize> = Vec::with_capacity(m);
     basis.push(col_a0);
-    for i in 0..n {
+    for i in 0..n_sub {
         basis.push(col_ap_start + i);
     }
 
@@ -380,8 +441,8 @@ pub fn decide_second_law_exact(n_irrev: &[Vec<BigRational>]) -> FarkasThermoVerd
     if opt_z.is_zero() {
         let mut v_q = vec![zero.clone(); r];
         for (row, &bvar) in basis.iter().enumerate() {
-            if bvar < r {
-                v_q[bvar] = tab[row][rhs_col].clone();
+            if bvar < r_sub {
+                v_q[rem_rxns[bvar]] = tab[row][rhs_col].clone();
             }
         }
         let v_int = scale_q_to_primitive_int(&v_q);
@@ -402,23 +463,18 @@ pub fn decide_second_law_exact(n_irrev: &[Vec<BigRational>]) -> FarkasThermoVerd
             exchange_irrev_skipped: 0,
         }
     } else {
-        // Dual chemical potential y_i = 1 - r_{a_i^+} satisfies yᵀ N_j <= -opt_z < 0 for every j
-        let mut y_q = Vec::with_capacity(n);
-        for i in 0..n {
+        // Dual chemical potential y_i = 1 - r_{a_i^+} on unpeeled core satisfies y^T N_sub < 0
+        let mut y_q = Vec::with_capacity(n_sub);
+        for i in 0..n_sub {
             y_q.push(&one - &tab[m][col_ap_start + i]);
         }
-        let mu_int = scale_q_to_primitive_int(&y_q);
-        for j in 0..r {
-            let mut dot = zero.clone();
-            for (mu_i, row_i) in mu_int.iter().zip(n_irrev.iter()) {
-                dot += BigRational::from_integer(mu_i.clone()) * &row_i[j];
-            }
-            assert!(
-                dot.is_negative(),
-                "Farkas dual invariant violated at column {}",
-                j
-            );
+        let core_mu = scale_q_to_primitive_int(&y_q);
+        let mut mu_int = vec![BigInt::zero(); n];
+        for (&orig_s, val) in rem_sp.iter().zip(core_mu) {
+            mu_int[orig_s] = val;
         }
+        let ok = lift_peeled_mu(&mut mu_int);
+        assert!(ok, "Farkas dual invariant violated after peeled lifting");
         FarkasThermoVerdict::ThermodynamicallyConsistent {
             chemical_potentials_mu: mu_int.into_iter().map(|x| x.to_string()).collect(),
             internal_irrev_count: r,
@@ -504,6 +560,7 @@ fn parse_mass_action_monomial(
                 return None;
             };
             let ei = ev.round() as u32;
+            let ei_i32 = i32::try_from(ei).ok()?;
             if (ev - ei as f64).abs() > 1e-9 || ei == 0 {
                 return None;
             }
@@ -511,7 +568,12 @@ fn parse_mass_action_monomial(
             for v in m.values_mut() {
                 *v = v.saturating_mul(ei);
             }
-            Some((k.powi(ei as i32), m))
+            let kp = k.powi(ei_i32);
+            if kp.is_finite() && kp > 0.0 {
+                Some((kp, m))
+            } else {
+                None
+            }
         }
         MathExpr::Mul(factors) => {
             let mut k_acc = 1.0f64;
@@ -617,13 +679,27 @@ pub fn extract_mass_action_keq(
 /// Audit Wegscheider detailed-balance conditions `∏_j K_{eq,j}^{w_j} = 1` across ALL
 /// closed internal reversible mass-action cycles of a `ScientificModel`.
 pub fn audit_model_wegscheider(model: &ScientificModel) -> WegscheiderAuditSummary {
-    let (dyn_species, _, _) = model.dynamic_sparse_network();
+    let dyn_species: Vec<String> = model
+        .species
+        .iter()
+        .filter(|s| s.role == SpeciesRole::Dynamic && !s.is_empty_set_placeholder())
+        .map(|s| s.id.clone())
+        .collect();
     let dyn_set: BTreeSet<&str> = dyn_species.iter().map(|s| s.as_str()).collect();
     let idx_map: BTreeMap<&str, usize> = dyn_species
         .iter()
         .enumerate()
         .map(|(i, s)| (s.as_str(), i))
         .collect();
+
+    // Exclude global parameters dynamically mutated by assignmentRule / rateRule so stale
+    // initial parameter values never trigger false Wegscheider violations.
+    let ruled_vars: BTreeSet<&str> = model.rules.iter().map(|r| r.variable.as_str()).collect();
+    let mut static_global_params = model.global_parameters.clone();
+    static_global_params.retain(|k, _| !ruled_vars.contains(k.as_str()));
+
+    let species_map: HashMap<&str, &Species> =
+        model.species.iter().map(|s| (s.id.as_str(), s)).collect();
 
     let mut rev_ids = Vec::new();
     let mut keqs = Vec::new();
@@ -634,17 +710,26 @@ pub fn audit_model_wegscheider(model: &ScientificModel) -> WegscheiderAuditSumma
             continue;
         }
         // Zero-false-positive multi-compartment guard: if reactants and products span compartments
-        // with DIFFERENT volumes, apparent kinetic rate ratios carry volume scaling factors (V_1/V_2),
-        // so exclude cross-volume transport steps from pure single-compartment Wegscheider cycles.
+        // with DIFFERENT volumes or units, or non-constant volumes, exclude cross-volume transport
+        // steps from pure single-compartment Wegscheider cycles.
         let mut comp_vols: Vec<&BigRational> = Vec::new();
+        let mut comp_units: Vec<&Option<String>> = Vec::new();
+        let mut has_var_comp = false;
         for t in rxn.reactants.iter().chain(rxn.products.iter()) {
-            if let Some(sp) = model.species.iter().find(|s| s.id == t.species_id) {
+            if let Some(sp) = species_map.get(t.species_id.as_str()) {
                 if let Some(c) = model.compartments.get(&sp.compartment) {
+                    if !c.constant {
+                        has_var_comp = true;
+                    }
                     comp_vols.push(&c.size);
+                    comp_units.push(&c.units);
                 }
             }
         }
         if comp_vols.windows(2).any(|w| w[0] != w[1]) {
+            continue;
+        }
+        if has_var_comp || comp_units.windows(2).any(|w| w[0] != w[1]) {
             continue;
         }
         let mut net: BTreeMap<usize, BigRational> = BTreeMap::new();
@@ -669,20 +754,21 @@ pub fn audit_model_wegscheider(model: &ScientificModel) -> WegscheiderAuditSumma
                 rows_by_species[s_idx].push((col_idx, v));
             }
         }
-        let keq = extract_mass_action_keq(rxn, &dyn_set, &model.global_parameters);
+        let keq = extract_mass_action_keq(rxn, &dyn_set, &static_global_params);
         rev_ids.push(rxn.id.clone());
         keqs.push(keq);
     }
 
     let n_rev = rev_ids.len();
     let keq_extracted = keqs.iter().filter(|k| k.is_some()).count();
-    let closed_cycles = if n_rev > 0 {
-        sparse_exact_right_nullspace(n_rev, &rows_by_species).len()
+    let cycles = if n_rev > 0 {
+        sparse_exact_right_nullspace(n_rev, &rows_by_species)
     } else {
-        0
+        Vec::new()
     };
-    let violations = if n_rev > 0 {
-        audit_wegscheider_detailed_balance(&rev_ids, &rows_by_species, &keqs, 1e-4)
+    let closed_cycles = cycles.len();
+    let violations = if !cycles.is_empty() {
+        audit_wegscheider_from_cycles(&rev_ids, &cycles, &keqs, 1e-4)
     } else {
         Vec::new()
     };

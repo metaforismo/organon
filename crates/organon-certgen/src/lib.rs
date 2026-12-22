@@ -396,7 +396,6 @@ pub fn emit_picard_trajectory_module(
     }
     out.push_str("]\n\n");
 
-    out.push_str("def trajectorySteps : List CoupledPicardStep := [\n");
     for (idx, st) in steps.iter().enumerate() {
         let ys: Vec<String> = st.y_start.iter().map(|iv| fmt_iv(&iv.lo, &iv.hi)).collect();
         let ap: Vec<String> = st
@@ -405,20 +404,78 @@ pub fn emit_picard_trajectory_module(
             .map(|iv| fmt_iv(&iv.lo, &iv.hi))
             .collect();
         let ye: Vec<String> = st.y_end.iter().map(|iv| fmt_iv(&iv.lo, &iv.hi)).collect();
-        let comma = if idx + 1 < steps.len() { "," } else { "" };
         out.push_str(&format!(
-            "  {{ yStart := [{}], aprioriBox := [{}], yEnd := [{}], h := {}, hh := by decide }}{}\n",
+            "def st_{} : CoupledPicardStep :=\n  {{ yStart := [{}], aprioriBox := [{}], yEnd := [{}], h := {}, hh := by decide }}\n\n",
+            idx,
             ys.join(", "),
             ap.join(", "),
             ye.join(", "),
             fmt_rat(&st.h),
-            comma
+        ));
+        out.push_str(&format!(
+            "theorem step_{}_cert : isCoupledStepCert odeRhs st_{} = true := by decide\n\n",
+            idx, idx
         ));
     }
-    out.push_str("]\n\n");
-    out.push_str(
-        "theorem trajectory_certified : isCoupledTrajectoryCert odeRhs trajectorySteps = true := by\n  decide\n\n",
-    );
+
+    for idx in 0..steps.len().saturating_sub(1) {
+        out.push_str(&format!(
+            "theorem junc_{}_cert : ((st_{}.yEnd.length == st_{}.yStart.length) && ((List.range st_{}.yEnd.length).all fun i => decide (IntervalQ.subset (boxAt st_{}.yEnd i) (boxAt st_{}.yStart i)))) = true := by decide\n\n",
+            idx, idx, idx + 1, idx, idx, idx + 1
+        ));
+    }
+
+    if steps.is_empty() {
+        out.push_str("def trajectorySteps : List CoupledPicardStep := []\n\n");
+    } else if steps.len() == 1 {
+        out.push_str("def trajectorySteps : List CoupledPicardStep := [st_0]\n\n");
+        out.push_str(
+            "theorem trajectory_certified : isCoupledTrajectoryCert odeRhs trajectorySteps = true :=\n  step_0_cert\n\n",
+        );
+    } else {
+        let k = steps.len();
+        out.push_str(&format!(
+            "private def tailSteps_{} : List CoupledPicardStep := [st_{}]\n",
+            k - 1,
+            k - 1
+        ));
+        for idx in (0..k - 1).rev() {
+            out.push_str(&format!(
+                "private def tailSteps_{} : List CoupledPicardStep := st_{} :: tailSteps_{}\n",
+                idx,
+                idx,
+                idx + 1
+            ));
+        }
+        out.push_str("\ndef trajectorySteps : List CoupledPicardStep := tailSteps_0\n\n");
+        out.push_str(&format!(
+            "theorem tail_{} : isCoupledTrajectoryCert odeRhs tailSteps_{} = true := step_{}_cert\n",
+            k - 1,
+            k - 1,
+            k - 1
+        ));
+        for idx in (0..k - 1).rev() {
+            let rest = if idx + 2 < k {
+                format!("tailSteps_{}", idx + 2)
+            } else {
+                "[]".to_string()
+            };
+            out.push_str(&format!(
+                "theorem tail_{} : isCoupledTrajectoryCert odeRhs tailSteps_{} = true :=\n  isCoupledTrajectoryCert_cons_of_parts odeRhs st_{} st_{} {} step_{}_cert junc_{}_cert tail_{}\n",
+                idx,
+                idx,
+                idx,
+                idx + 1,
+                rest,
+                idx,
+                idx,
+                idx + 1
+            ));
+        }
+        out.push_str(
+            "\ntheorem trajectory_certified : isCoupledTrajectoryCert odeRhs trajectorySteps = true :=\n  tail_0\n\n",
+        );
+    }
     out.push_str(&format!("end Picard_{}\n", safe));
     out
 }
@@ -501,37 +558,51 @@ pub fn emit_picard2_trajectory_module(
         ));
     }
 
-    let step_names: Vec<String> = (0..steps.len()).map(|i| format!("st_{}", i)).collect();
-    out.push_str(&format!(
-        "def trajectorySteps : List CoupledPicardStep := [{}]\n\n",
-        step_names.join(", ")
-    ));
-
     if steps.is_empty() {
+        out.push_str("def trajectorySteps : List CoupledPicardStep := []\n\n");
         out.push_str(
             "theorem trajectory_certified : isCoupledTrajectory2Cert odeRhs trajectorySteps = true := rfl\n\n",
         );
     } else if steps.len() == 1 {
+        out.push_str("def trajectorySteps : List CoupledPicardStep := [st_0]\n\n");
         out.push_str(
             "theorem trajectory_certified : isCoupledTrajectory2Cert odeRhs trajectorySteps = true :=\n  step_0_cert\n\n",
         );
     } else {
         let k = steps.len();
         out.push_str(&format!(
-            "theorem tail_{} : isCoupledTrajectory2Cert odeRhs [st_{}] = true := step_{}_cert\n",
+            "private def tailSteps_{} : List CoupledPicardStep := [st_{}]\n",
+            k - 1,
+            k - 1
+        ));
+        for idx in (0..k - 1).rev() {
+            out.push_str(&format!(
+                "private def tailSteps_{} : List CoupledPicardStep := st_{} :: tailSteps_{}\n",
+                idx,
+                idx,
+                idx + 1
+            ));
+        }
+        out.push_str("\ndef trajectorySteps : List CoupledPicardStep := tailSteps_0\n\n");
+        out.push_str(&format!(
+            "theorem tail_{} : isCoupledTrajectory2Cert odeRhs tailSteps_{} = true := step_{}_cert\n",
             k - 1,
             k - 1,
             k - 1
         ));
         for idx in (0..k - 1).rev() {
-            let tail_list: Vec<String> = (idx..k).map(|j| format!("st_{}", j)).collect();
+            let rest = if idx + 2 < k {
+                format!("tailSteps_{}", idx + 2)
+            } else {
+                "[]".to_string()
+            };
             out.push_str(&format!(
-                "theorem tail_{} : isCoupledTrajectory2Cert odeRhs [{}] = true :=\n  isCoupledTrajectory2Cert_cons_of_parts odeRhs st_{} st_{} [{}] step_{}_cert junc_{}_cert tail_{}\n",
+                "theorem tail_{} : isCoupledTrajectory2Cert odeRhs tailSteps_{} = true :=\n  isCoupledTrajectory2Cert_cons_of_parts odeRhs st_{} st_{} {} step_{}_cert junc_{}_cert tail_{}\n",
                 idx,
-                tail_list.join(", "),
+                idx,
                 idx,
                 idx + 1,
-                ((idx + 2)..k).map(|j| format!("st_{}", j)).collect::<Vec<_>>().join(", "),
+                rest,
                 idx,
                 idx,
                 idx + 1
@@ -645,37 +716,51 @@ pub fn emit_expr_picard_trajectory_module(
         ));
     }
 
-    let step_names: Vec<String> = (0..steps.len()).map(|i| format!("st_{}", i)).collect();
-    out.push_str(&format!(
-        "def trajectorySteps : List CoupledPicardStep := [{}]\n\n",
-        step_names.join(", ")
-    ));
-
     if steps.is_empty() {
+        out.push_str("def trajectorySteps : List CoupledPicardStep := []\n\n");
         out.push_str(
             "theorem trajectory_certified : isCoupledExprTrajectoryCert odeRhs trajectorySteps = true := rfl\n\n",
         );
     } else if steps.len() == 1 {
+        out.push_str("def trajectorySteps : List CoupledPicardStep := [st_0]\n\n");
         out.push_str(
             "theorem trajectory_certified : isCoupledExprTrajectoryCert odeRhs trajectorySteps = true :=\n  step_0_cert\n\n",
         );
     } else {
         let k = steps.len();
         out.push_str(&format!(
-            "theorem tail_{} : isCoupledExprTrajectoryCert odeRhs [st_{}] = true := step_{}_cert\n",
+            "private def tailSteps_{} : List CoupledPicardStep := [st_{}]\n",
+            k - 1,
+            k - 1
+        ));
+        for idx in (0..k - 1).rev() {
+            out.push_str(&format!(
+                "private def tailSteps_{} : List CoupledPicardStep := st_{} :: tailSteps_{}\n",
+                idx,
+                idx,
+                idx + 1
+            ));
+        }
+        out.push_str("\ndef trajectorySteps : List CoupledPicardStep := tailSteps_0\n\n");
+        out.push_str(&format!(
+            "theorem tail_{} : isCoupledExprTrajectoryCert odeRhs tailSteps_{} = true := step_{}_cert\n",
             k - 1,
             k - 1,
             k - 1
         ));
         for idx in (0..k - 1).rev() {
-            let tail_list: Vec<String> = (idx..k).map(|j| format!("st_{}", j)).collect();
+            let rest = if idx + 2 < k {
+                format!("tailSteps_{}", idx + 2)
+            } else {
+                "[]".to_string()
+            };
             out.push_str(&format!(
-                "theorem tail_{} : isCoupledExprTrajectoryCert odeRhs [{}] = true :=\n  isCoupledExprTrajectoryCert_cons_of_parts odeRhs st_{} st_{} [{}] step_{}_cert junc_{}_cert tail_{}\n",
+                "theorem tail_{} : isCoupledExprTrajectoryCert odeRhs tailSteps_{} = true :=\n  isCoupledExprTrajectoryCert_cons_of_parts odeRhs st_{} st_{} {} step_{}_cert junc_{}_cert tail_{}\n",
                 idx,
-                tail_list.join(", "),
+                idx,
                 idx,
                 idx + 1,
-                ((idx + 2)..k).map(|j| format!("st_{}", j)).collect::<Vec<_>>().join(", "),
+                rest,
                 idx,
                 idx,
                 idx + 1
@@ -750,8 +835,8 @@ pub fn emit_sos_module(
         "theorem sos_cert_valid : isPositivstellensatzCert targetPoly sosCert = true := by\n  decide\n\n",
     );
     out.push_str(
-        "/-- Universal non-negativity over EVERY ordered commutative ring `R` (covering `ℤⁿ`, `ℚⁿ`, and `ℝⁿ`). -/\n\
-         theorem target_nonneg_ring {R : Type} [OrderedCommRing R] (env : Nat → R)\n\
+        "/-- Universal non-negativity over EVERY ordered commutative ring `R` (universe-polymorphic, covering `ℤⁿ`, `ℚⁿ`, and `ℝⁿ`). -/\n\
+         theorem target_nonneg_ring.{u} {R : Type u} [OrderedCommRing R] (env : Nat → R)\n\
          \x20   (hIneq : ∀ t ∈ sosCert.ineqTerms, OrderedCommRing.le OrderedCommRing.zero (evalPolyR env t.2))\n\
          \x20   (hEq : ∀ t ∈ sosCert.eqTerms, OrderedCommRing.equiv (evalPolyR env t.2) OrderedCommRing.zero) :\n\
          \x20   OrderedCommRing.le OrderedCommRing.zero (evalPolyR env targetPoly) :=\n\

@@ -15,7 +15,7 @@ use num_rational::BigRational;
 use organon_ir::ScientificModel;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
@@ -46,7 +46,8 @@ impl Default for RuntimeLimits {
 }
 
 /// Fast O(n) pre-Lean DoS guardrail checking byte size and delimiter nesting depth
-/// (respecting `--` line comments, nested `/- ... -/` block comments, and quoted strings).
+/// (respecting `--` line comments, nested `/- ... -/` block comments, char literals,
+/// raw strings `r#"..."#`, quoted strings, and Unicode angle brackets `⟨...⟩`).
 pub fn check_resource_limits(source: &str, limits: &RuntimeLimits) -> Option<String> {
     if source.len() > limits.max_candidate_bytes {
         return Some(format!(
@@ -62,6 +63,7 @@ pub fn check_resource_limits(source: &str, limits: &RuntimeLimits) -> Option<Str
     let mut max_depth = 0usize;
     let mut block_comment = 0usize;
     let mut in_string = false;
+    let mut prev_was_ident = false;
 
     while i < n {
         let b = bytes[i];
@@ -94,37 +96,111 @@ pub fn check_resource_limits(source: &str, limits: &RuntimeLimits) -> Option<Str
             while i < n && bytes[i] != b'\n' {
                 i += 1;
             }
+            prev_was_ident = false;
             continue;
         }
         if b == b'/' && i + 1 < n && bytes[i + 1] == b'-' {
             block_comment = 1;
             i += 2;
+            prev_was_ident = false;
             continue;
+        }
+        // Char literal `'x'`, `'"'`, `'\''` (only when not an identifier prime suffix)
+        if b == b'\'' && !prev_was_ident {
+            i += 1;
+            if i < n && bytes[i] == b'\\' {
+                i += 1;
+                if i < n && bytes[i] != b'\n' {
+                    i += source[i..]
+                        .chars()
+                        .next()
+                        .map(|c| c.len_utf8())
+                        .unwrap_or(1);
+                }
+                while i < n && bytes[i] != b'\'' && bytes[i] != b'\n' {
+                    i += 1;
+                }
+            } else if i < n && bytes[i] != b'\n' {
+                i += source[i..]
+                    .chars()
+                    .next()
+                    .map(|c| c.len_utf8())
+                    .unwrap_or(1);
+            }
+            if i < n && bytes[i] == b'\'' {
+                i += 1;
+            }
+            prev_was_ident = false;
+            continue;
+        }
+        // Raw string literal `r#"..."#` (cap hash count to prevent O(n^2) scan DoS)
+        if b == b'r' && !prev_was_ident && i + 1 < n && bytes[i + 1] == b'#' {
+            let mut hashes = 0usize;
+            let mut k = i + 1;
+            while k < n && bytes[k] == b'#' {
+                hashes += 1;
+                k += 1;
+                if hashes > 64 {
+                    return Some("MAX_RAW_STRING_HASHES_EXCEEDED: > 64 '#' delimiters".to_string());
+                }
+            }
+            if k < n && bytes[k] == b'"' {
+                i = k + 1;
+                while i < n {
+                    if bytes[i] == b'"' {
+                        let mut c = 0usize;
+                        while c < hashes && i + 1 + c < n && bytes[i + 1 + c] == b'#' {
+                            c += 1;
+                        }
+                        if c == hashes {
+                            i += 1 + hashes;
+                            break;
+                        }
+                    }
+                    i += 1;
+                }
+                prev_was_ident = false;
+                continue;
+            }
         }
         if b == b'"' {
             in_string = true;
             i += 1;
+            prev_was_ident = false;
             continue;
         }
-        match b {
-            b'(' | b'[' | b'{' => {
-                depth += 1;
-                if depth > max_depth {
-                    max_depth = depth;
-                    if max_depth > limits.max_ast_depth {
-                        return Some(format!(
-                            "MAX_AST_DEPTH_EXCEEDED: delimiter nesting depth {} exceeds limit {}",
-                            max_depth, limits.max_ast_depth
-                        ));
-                    }
+        // Unicode angle brackets `⟨` (E2 9F A8) and `⟩` (E2 9F A9) or ASCII `(`, `[`, `{`
+        let (is_open, is_close, step) =
+            if b == 0xE2 && i + 2 < n && bytes[i + 1] == 0x9F && bytes[i + 2] == 0xA8 {
+                (true, false, 3usize)
+            } else if b == 0xE2 && i + 2 < n && bytes[i + 1] == 0x9F && bytes[i + 2] == 0xA9 {
+                (false, true, 3usize)
+            } else if matches!(b, b'(' | b'[' | b'{') {
+                (true, false, 1usize)
+            } else if matches!(b, b')' | b']' | b'}') {
+                (false, true, 1usize)
+            } else {
+                (false, false, 1usize)
+            };
+        if is_open {
+            depth += 1;
+            if depth > max_depth {
+                max_depth = depth;
+                if max_depth > limits.max_ast_depth {
+                    return Some(format!(
+                        "MAX_AST_DEPTH_EXCEEDED: delimiter nesting depth {} exceeds limit {}",
+                        max_depth, limits.max_ast_depth
+                    ));
                 }
             }
-            b')' | b']' | b'}' => {
-                depth = depth.saturating_sub(1);
-            }
-            _ => {}
+            prev_was_ident = false;
+        } else if is_close {
+            depth = depth.saturating_sub(1);
+            prev_was_ident = false;
+        } else {
+            prev_was_ident = b.is_ascii_alphanumeric() || b == b'_' || b == b'\'';
         }
-        i += 1;
+        i += step;
     }
     None
 }
@@ -211,21 +287,47 @@ impl WarmDaemonHandle {
 
         let stdin = child.stdin.take().ok_or("No stdin pipe")?;
         let stdout_raw = child.stdout.take().ok_or("No stdout pipe")?;
+        // Drain stderr in a dedicated fixed-buffer thread so verbose Lean diagnostics
+        // can NEVER fill the 64 KiB OS pipe buffer or allocate unbounded heap.
+        if let Some(mut stderr_raw) = child.stderr.take() {
+            thread::spawn(move || {
+                let mut sink = [0u8; 4096];
+                while let Ok(n) = stderr_raw.read(&mut sink) {
+                    if n == 0 {
+                        break;
+                    }
+                }
+            });
+        }
         let (tx, rx) = mpsc::channel::<Result<String, String>>();
         thread::spawn(move || {
+            const MAX_DAEMON_LINE_BYTES: usize = 1024 * 1024;
             let mut reader = BufReader::new(stdout_raw);
             loop {
-                let mut line = String::new();
-                match reader.read_line(&mut line) {
+                let mut buf = Vec::new();
+                match (&mut reader)
+                    .take((MAX_DAEMON_LINE_BYTES + 1) as u64)
+                    .read_until(b'\n', &mut buf)
+                {
                     Ok(0) => {
                         let _ = tx.send(Err("DAEMON_EOF_OR_OOM_KILLED".to_string()));
                         break;
                     }
-                    Ok(_) => {
-                        if tx.send(Ok(line)).is_err() {
+                    Ok(n) if n > MAX_DAEMON_LINE_BYTES => {
+                        let _ = tx.send(Err("DAEMON_RESPONSE_TOO_LARGE".to_string()));
+                        break;
+                    }
+                    Ok(_) => match String::from_utf8(buf) {
+                        Ok(line) => {
+                            if tx.send(Ok(line)).is_err() {
+                                break;
+                            }
+                        }
+                        Err(e) => {
+                            let _ = tx.send(Err(format!("Daemon non-UTF8 output: {}", e)));
                             break;
                         }
-                    }
+                    },
                     Err(e) => {
                         let _ = tx.send(Err(format!("Daemon read error: {}", e)));
                         break;
@@ -302,8 +404,10 @@ impl Drop for WarmDaemonHandle {
     }
 }
 
+const MAX_CACHE_ENTRIES: usize = 10_000;
+
 type DaemonKey = (String, String, u32);
-type DaemonPoolMap = Arc<Mutex<HashMap<DaemonKey, WarmDaemonHandle>>>;
+type DaemonPoolMap = Arc<Mutex<HashMap<DaemonKey, Arc<Mutex<WarmDaemonHandle>>>>>;
 
 /// Agent-Native verification runtime with 3-layer security, resource limits, watchdog auto-respawn,
 /// warm daemon reuse, and BLAKE3 caching.
@@ -344,23 +448,29 @@ impl OrganonAgentRuntime {
 
     /// Simulate unexpected worker SIGKILL/OOM (used by chaos tests to prove transparent respawn).
     pub fn kill_active_daemons_for_chaos_test(&self) {
-        let mut map = self.daemons.lock().unwrap_or_else(|e| e.into_inner());
-        for handle in map.values_mut() {
-            handle.force_kill();
+        let handles: Vec<Arc<Mutex<WarmDaemonHandle>>> = {
+            let map = self.daemons.lock().unwrap_or_else(|e| e.into_inner());
+            map.values().cloned().collect()
+        };
+        for h_arc in handles {
+            let mut h = h_arc.lock().unwrap_or_else(|e| e.into_inner());
+            h.force_kill();
         }
     }
 
     pub fn compute_cache_key(&self, req: &AgentVerifyRequest) -> String {
+        fn update_lp(h: &mut Hasher, bytes: &[u8]) {
+            h.update(&(bytes.len() as u64).to_le_bytes());
+            h.update(bytes);
+        }
         let mut h = Hasher::new();
-        h.update(self.tcb_hash.as_bytes());
-        h.update(b"|");
-        h.update(req.locked_spec_module.as_bytes());
-        h.update(b"|");
-        h.update(req.locked_target_prop.as_bytes());
-        h.update(b"|");
-        h.update(req.candidate_solution_name.as_bytes());
-        h.update(b"|");
-        h.update(req.candidate_lean.as_bytes());
+        h.update(b"organon-eval-v2");
+        update_lp(&mut h, self.tcb_hash.as_bytes());
+        update_lp(&mut h, req.locked_spec_module.as_bytes());
+        update_lp(&mut h, req.locked_target_prop.as_bytes());
+        update_lp(&mut h, req.candidate_solution_name.as_bytes());
+        h.update(&req.max_heartbeats.to_le_bytes());
+        update_lp(&mut h, req.candidate_lean.as_bytes());
         h.finalize().to_hex().to_string()
     }
 
@@ -368,16 +478,50 @@ impl OrganonAgentRuntime {
     /// -> Layer 2 (BLAKE3 cache) -> Layer 3 (warm in-memory `OrganonDaemon` with watchdog + auto-respawn).
     pub fn verify_candidate(&self, req: &AgentVerifyRequest) -> AgentVerifyResponse {
         let start = Instant::now();
-        let key = self.compute_cache_key(req);
 
-        // Layer 0: Fast O(n) DoS / memory-bomb / AST-depth guardrail BEFORE touching Lean
+        // Layer 0: Fast O(1)/O(n) DoS / memory-bomb / AST-depth guardrail BEFORE hashing or touching Lean
+        if req.max_heartbeats == 0 {
+            return AgentVerifyResponse {
+                status: "RESOURCE_EXCEEDED".to_string(),
+                reward: 0.0,
+                cached: false,
+                latency_ms: start.elapsed().as_millis() as u64,
+                proof_hash: "rejected:invalid_heartbeats".to_string(),
+                axioms_used: Vec::new(),
+                diagnostics: vec![CompactDiagnostic {
+                    line: None,
+                    col: None,
+                    error_kind: "INVALID_HEARTBEATS".to_string(),
+                    message: "max_heartbeats must be > 0 (0 disables heartbeat limits)".to_string(),
+                    repair_hint: "Set max_heartbeats to a positive value such as 200000."
+                        .to_string(),
+                }],
+            };
+        }
+        if req.candidate_solution_name.is_empty() || req.candidate_solution_name.len() > 256 {
+            return AgentVerifyResponse {
+                status: "RESOURCE_EXCEEDED".to_string(),
+                reward: 0.0,
+                cached: false,
+                latency_ms: start.elapsed().as_millis() as u64,
+                proof_hash: "rejected:invalid_solution_name".to_string(),
+                axioms_used: Vec::new(),
+                diagnostics: vec![CompactDiagnostic {
+                    line: None,
+                    col: None,
+                    error_kind: "INVALID_SOLUTION_NAME".to_string(),
+                    message: "candidate_solution_name must be 1..=256 bytes".to_string(),
+                    repair_hint: "Provide a concise identifier such as `solution`.".to_string(),
+                }],
+            };
+        }
         if let Some(limit_msg) = check_resource_limits(&req.candidate_lean, &self.limits) {
             return AgentVerifyResponse {
                 status: "RESOURCE_EXCEEDED".to_string(),
                 reward: 0.0,
                 cached: false,
                 latency_ms: start.elapsed().as_millis() as u64,
-                proof_hash: key,
+                proof_hash: "rejected:resource_limit".to_string(),
                 axioms_used: Vec::new(),
                 diagnostics: vec![CompactDiagnostic {
                     line: None,
@@ -390,6 +534,8 @@ impl OrganonAgentRuntime {
                 }],
             };
         }
+
+        let key = self.compute_cache_key(req);
 
         // Layer 1: Hardened Lexer Gate BEFORE touching Lean or cache
         let lex_viols = scan_lean_strict(&req.candidate_lean);
@@ -430,7 +576,8 @@ impl OrganonAgentRuntime {
             return hit;
         }
 
-        // Layer 3: Persistent warm in-memory OrganonDaemon with watchdog & transparent auto-respawn
+        // Layer 3: Persistent warm in-memory OrganonDaemon with per-spec handle locking
+        // (never holds global map lock across spawn or eval) + watchdog + auto-respawn.
         let daemon_key = (
             req.locked_spec_module.clone(),
             req.locked_target_prop.clone(),
@@ -438,61 +585,115 @@ impl OrganonAgentRuntime {
         );
         let timeout = Duration::from_millis(self.limits.eval_timeout_ms);
 
-        let eval_once = |allow_respawn_retry: bool| -> Result<String, DaemonEvalError> {
-            let mut map = self.daemons.lock().unwrap_or_else(|e| e.into_inner());
-            if !map.contains_key(&daemon_key) {
-                let handle = WarmDaemonHandle::spawn(
+        let existing_handle = {
+            let map = self.daemons.lock().unwrap_or_else(|e| e.into_inner());
+            map.get(&daemon_key).cloned()
+        };
+        let (handle_arc, was_reused) = match existing_handle {
+            Some(h) => (h, true),
+            None => match WarmDaemonHandle::spawn(
+                &self.lean_workspace,
+                &self.daemon_bin_path,
+                &req.locked_spec_module,
+                &req.locked_target_prop,
+                req.max_heartbeats,
+            ) {
+                Ok(fresh) => {
+                    let fresh_arc = Arc::new(Mutex::new(fresh));
+                    let mut map = self.daemons.lock().unwrap_or_else(|e| e.into_inner());
+                    let entry = map
+                        .entry(daemon_key.clone())
+                        .or_insert_with(|| fresh_arc.clone())
+                        .clone();
+                    (entry, false)
+                }
+                Err(e) => {
+                    return AgentVerifyResponse {
+                        status: "DAEMON_ERROR".to_string(),
+                        reward: 0.0,
+                        cached: false,
+                        latency_ms: start.elapsed().as_millis() as u64,
+                        proof_hash: key,
+                        axioms_used: Vec::new(),
+                        diagnostics: vec![CompactDiagnostic {
+                            line: None,
+                            col: None,
+                            error_kind: "DAEMON_SPAWN_ERROR".to_string(),
+                            message: e,
+                            repair_hint:
+                                "Run `cd lean && lake build OrganonKernel OrganonDaemon` first."
+                                    .to_string(),
+                        }],
+                    };
+                }
+            },
+        };
+
+        let mut raw_resp = {
+            let mut h = handle_arc.lock().unwrap_or_else(|e| e.into_inner());
+            h.eval_with_timeout(&req.candidate_solution_name, &req.candidate_lean, timeout)
+        };
+
+        if matches!(raw_resp, Err(DaemonEvalError::Crashed(_))) {
+            // Remove dead handle from pool
+            {
+                let mut map = self.daemons.lock().unwrap_or_else(|e| e.into_inner());
+                if map
+                    .get(&daemon_key)
+                    .map(|cur| Arc::ptr_eq(cur, &handle_arc))
+                    .unwrap_or(false)
+                {
+                    map.remove(&daemon_key);
+                }
+            }
+            // Only retry once if the crashed handle was a previously reused idle worker
+            // (so prior idle SIGKILL/OOM recovers transparently without re-running crash bombs).
+            if was_reused {
+                if let Ok(fresh) = WarmDaemonHandle::spawn(
                     &self.lean_workspace,
                     &self.daemon_bin_path,
                     &req.locked_spec_module,
                     &req.locked_target_prop,
                     req.max_heartbeats,
-                )
-                .map_err(DaemonEvalError::Io)?;
-                map.insert(daemon_key.clone(), handle);
-            }
-            let res = match map.get_mut(&daemon_key) {
-                Some(handle) => handle.eval_with_timeout(
-                    &req.candidate_solution_name,
-                    &req.candidate_lean,
-                    timeout,
-                ),
-                None => Err(DaemonEvalError::Io(
-                    "daemon handle missing after insert".to_string(),
-                )),
-            };
-            if let Err(DaemonEvalError::Crashed(ref _msg)) = res {
-                // Drop dead worker immediately and respawn cleanly once in case of prior idle SIGKILL/OOM
-                map.remove(&daemon_key);
-                if allow_respawn_retry {
-                    if let Ok(fresh) = WarmDaemonHandle::spawn(
-                        &self.lean_workspace,
-                        &self.daemon_bin_path,
-                        &req.locked_spec_module,
-                        &req.locked_target_prop,
-                        req.max_heartbeats,
-                    ) {
-                        map.insert(daemon_key.clone(), fresh);
-                        if let Some(h) = map.get_mut(&daemon_key) {
-                            let retry = h.eval_with_timeout(
-                                &req.candidate_solution_name,
-                                &req.candidate_lean,
-                                timeout,
-                            );
-                            if retry.is_err() {
-                                map.remove(&daemon_key);
-                            }
-                            return retry;
+                ) {
+                    let fresh_arc = Arc::new(Mutex::new(fresh));
+                    let entry_arc = {
+                        let mut map = self.daemons.lock().unwrap_or_else(|e| e.into_inner());
+                        map.entry(daemon_key.clone())
+                            .or_insert_with(|| fresh_arc.clone())
+                            .clone()
+                    };
+                    let retry = {
+                        let mut h = entry_arc.lock().unwrap_or_else(|e| e.into_inner());
+                        h.eval_with_timeout(
+                            &req.candidate_solution_name,
+                            &req.candidate_lean,
+                            timeout,
+                        )
+                    };
+                    if retry.is_err() {
+                        let mut map = self.daemons.lock().unwrap_or_else(|e| e.into_inner());
+                        if map
+                            .get(&daemon_key)
+                            .map(|cur| Arc::ptr_eq(cur, &entry_arc))
+                            .unwrap_or(false)
+                        {
+                            map.remove(&daemon_key);
                         }
                     }
+                    raw_resp = retry;
                 }
-            } else if matches!(res, Err(DaemonEvalError::Timeout(_))) {
+            }
+        } else if matches!(raw_resp, Err(DaemonEvalError::Timeout(_))) {
+            let mut map = self.daemons.lock().unwrap_or_else(|e| e.into_inner());
+            if map
+                .get(&daemon_key)
+                .map(|cur| Arc::ptr_eq(cur, &handle_arc))
+                .unwrap_or(false)
+            {
                 map.remove(&daemon_key);
             }
-            res
-        };
-
-        let raw_resp = eval_once(true);
+        }
 
         let mut should_cache = true;
         let response = match raw_resp {
@@ -595,10 +796,11 @@ impl OrganonAgentRuntime {
         };
 
         if should_cache {
-            self.cache
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .insert(key, response.clone());
+            let mut cache = self.cache.lock().unwrap_or_else(|e| e.into_inner());
+            if cache.len() >= MAX_CACHE_ENTRIES {
+                cache.clear();
+            }
+            cache.insert(key, response.clone());
         }
         response
     }

@@ -2,6 +2,7 @@
 //! (zero false Thomas certificates!), and recursive SI + `10^k` dimensional typechecker.
 
 use crate::{diff, eval_sign_with_env, Sign};
+use num_traits::Signed;
 pub use organon_ir::UnitDim;
 use organon_ir::{MathExpr, ScientificModel, SpeciesRole};
 use serde::{Deserialize, Serialize};
@@ -125,44 +126,169 @@ pub fn extract_conservative_interaction_graph_opts(
 
     let mut base_env: BTreeMap<String, Sign> = BTreeMap::new();
     for sp in &model.species {
-        base_env.insert(sp.id.clone(), Sign::Pos);
+        let sgn = if sp.role == SpeciesRole::BoundaryClamped {
+            match sp.initial_value.as_ref() {
+                Some(q) if q.is_positive() => Sign::Pos,
+                Some(q) if q.is_negative() => Sign::Neg,
+                Some(_) => Sign::Zero,
+                None => Sign::Unknown,
+            }
+        } else {
+            Sign::Pos
+        };
+        base_env.insert(sp.id.clone(), sgn);
     }
     for (k, &v) in &model.global_parameters {
-        base_env.insert(
-            k.clone(),
-            if v > 0.0 {
-                Sign::Pos
-            } else if v < 0.0 {
-                Sign::Neg
-            } else {
-                Sign::Zero
-            },
-        );
+        let sgn = if !v.is_finite() {
+            Sign::Unknown
+        } else if v > 0.0 {
+            Sign::Pos
+        } else if v < 0.0 {
+            Sign::Neg
+        } else {
+            Sign::Zero
+        };
+        base_env.insert(k.clone(), sgn);
     }
     for (k, c) in &model.compartments {
         let sz = c.size_f64();
-        base_env.insert(k.clone(), if sz > 0.0 { Sign::Pos } else { Sign::Unknown });
+        base_env.insert(
+            k.clone(),
+            if sz.is_finite() && sz > 0.0 {
+                Sign::Pos
+            } else {
+                Sign::Unknown
+            },
+        );
+    }
+
+    // Account for SBML `assignmentRule`, `rateRule`, and `algebraicRule` dependencies
+    // so the conservative interaction graph NEVER drops indirect feedback edges through rules!
+    let mut assign_rules: BTreeMap<&str, &MathExpr> = BTreeMap::new();
+    let mut opaque_rule_vars: Vec<&str> = Vec::new();
+    for r in &model.rules {
+        if r.kind == "assignmentRule" {
+            if let Some(ref m) = r.math {
+                assign_rules.insert(r.variable.as_str(), m);
+            } else {
+                opaque_rule_vars.push(r.variable.as_str());
+            }
+            base_env.insert(r.variable.clone(), Sign::Unknown);
+        } else {
+            opaque_rule_vars.push(r.variable.as_str());
+            base_env.insert(r.variable.clone(), Sign::Unknown);
+        }
+    }
+
+    fn inline_assign_rules(
+        expr: &MathExpr,
+        rules: &BTreeMap<&str, &MathExpr>,
+        depth: usize,
+    ) -> MathExpr {
+        if depth == 0 {
+            return MathExpr::Unknown("rule_cycle_or_depth".to_string());
+        }
+        match expr {
+            MathExpr::Const(c) => MathExpr::Const(*c),
+            MathExpr::Var(v) => {
+                if let Some(rhs) = rules.get(v.as_str()) {
+                    inline_assign_rules(rhs, rules, depth - 1)
+                } else {
+                    MathExpr::Var(v.clone())
+                }
+            }
+            MathExpr::Neg(a) => MathExpr::Neg(Box::new(inline_assign_rules(a, rules, depth))),
+            MathExpr::Add(xs) => MathExpr::Add(
+                xs.iter()
+                    .map(|x| inline_assign_rules(x, rules, depth))
+                    .collect(),
+            ),
+            MathExpr::Sub(a, b) => MathExpr::Sub(
+                Box::new(inline_assign_rules(a, rules, depth)),
+                Box::new(inline_assign_rules(b, rules, depth)),
+            ),
+            MathExpr::Mul(xs) => MathExpr::Mul(
+                xs.iter()
+                    .map(|x| inline_assign_rules(x, rules, depth))
+                    .collect(),
+            ),
+            MathExpr::Div(a, b) => MathExpr::Div(
+                Box::new(inline_assign_rules(a, rules, depth)),
+                Box::new(inline_assign_rules(b, rules, depth)),
+            ),
+            MathExpr::Pow(u, e) => MathExpr::Pow(
+                Box::new(inline_assign_rules(u, rules, depth)),
+                Box::new(inline_assign_rules(e, rules, depth)),
+            ),
+            MathExpr::Exp(u) => MathExpr::Exp(Box::new(inline_assign_rules(u, rules, depth))),
+            MathExpr::Ln(u) => MathExpr::Ln(Box::new(inline_assign_rules(u, rules, depth))),
+            MathExpr::Unknown(s) => MathExpr::Unknown(s.clone()),
+        }
     }
 
     let n = dyn_species.len();
     let mut jac_signs = vec![vec![Sign::Zero; n]; n];
 
+    // Propagate rateRule / algebraicRule derivatives conservatively
+    for r in &model.rules {
+        if r.kind == "rateRule" {
+            if let Some(&i) = idx_map.get(r.variable.as_str()) {
+                if let Some(ref raw_m) = r.math {
+                    let expanded = if assign_rules.is_empty() {
+                        raw_m.clone()
+                    } else {
+                        inline_assign_rules(raw_m, &assign_rules, 8)
+                    };
+                    for (k, sp_k) in dyn_species.iter().enumerate() {
+                        let dr = simplify(&diff(&expanded, sp_k));
+                        let sgn = eval_sign_with_env(&dr, &base_env);
+                        if sgn != Sign::Zero {
+                            jac_signs[i][k] = jac_signs[i][k].add(sgn);
+                        }
+                    }
+                } else {
+                    jac_signs[i].fill(Sign::Unknown);
+                }
+            }
+        } else if r.kind == "algebraicRule" {
+            // Algebraic constraints couple all dynamic species referenced in the rule conservatively
+            if let Some(ref raw_m) = r.math {
+                let mut touched = Vec::new();
+                for (k, sp_k) in dyn_species.iter().enumerate() {
+                    if !matches!(simplify(&diff(raw_m, sp_k)), MathExpr::Const(c) if c == 0.0) {
+                        touched.push(k);
+                    }
+                }
+                for &i in &touched {
+                    for &k in &touched {
+                        jac_signs[i][k] = Sign::Unknown;
+                    }
+                }
+            }
+        }
+    }
+
     for rxn in &model.reactions {
-        let Some(ref law) = rxn.kinetic_law else {
+        let Some(ref raw_law) = rxn.kinetic_law else {
             continue;
+        };
+        let expanded_law = if assign_rules.is_empty() {
+            raw_law.clone()
+        } else {
+            inline_assign_rules(raw_law, &assign_rules, 8)
         };
         let mut rxn_env = base_env.clone();
         for (k, &v) in &rxn.local_parameters {
-            rxn_env.insert(
-                k.clone(),
-                if v > 0.0 {
-                    Sign::Pos
-                } else if v < 0.0 {
-                    Sign::Neg
-                } else {
-                    Sign::Zero
-                },
-            );
+            let sgn = if !v.is_finite() {
+                Sign::Unknown
+            } else if v > 0.0 {
+                Sign::Pos
+            } else if v < 0.0 {
+                Sign::Neg
+            } else {
+                Sign::Zero
+            };
+            rxn_env.insert(k.clone(), sgn);
         }
         let mut net_stoich: BTreeMap<usize, f64> = BTreeMap::new();
         for r in &rxn.reactants {
@@ -176,7 +302,7 @@ pub fn extract_conservative_interaction_graph_opts(
             }
         }
         for (k, sp_k) in dyn_species.iter().enumerate() {
-            let dv_dxk = simplify(&diff(law, sp_k));
+            let dv_dxk = simplify(&diff(&expanded_law, sp_k));
             let dv_sign = eval_sign_with_env(&dv_dxk, &rxn_env);
             if dv_sign == Sign::Zero {
                 continue;
@@ -191,6 +317,7 @@ pub fn extract_conservative_interaction_graph_opts(
             }
         }
     }
+    let _ = opaque_rule_vars;
 
     let mut edges = Vec::new();
     let mut ambiguous_count = 0usize;

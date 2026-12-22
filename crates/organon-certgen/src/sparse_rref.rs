@@ -5,7 +5,7 @@
 use num_bigint::BigInt;
 use num_integer::Integer;
 use num_rational::BigRational;
-use num_traits::{One, Signed, Zero};
+use num_traits::{One, Signed, ToPrimitive, Zero};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -171,17 +171,14 @@ pub struct WegscheiderViolation {
     pub exact_keq_product_mismatch: f64,
 }
 
-/// Wegscheider Detailed Balance Auditor (2nd Law on closed internal reversible cycles):
-/// For every closed internal reversible cycle `w ∈ ker(N_rev)`, thermodynamics requires
-/// `∏_j K_{eq,j}^{w_j} = 1` (i.e. `∑ w_j ln(K_{eq,j}) = 0`).
-pub fn audit_wegscheider_detailed_balance(
+/// Wegscheider Detailed Balance Auditor on pre-computed exact nullspace cycles.
+/// Avoids recomputing `sparse_exact_right_nullspace` when the caller already needs the cycle basis.
+pub fn audit_wegscheider_from_cycles(
     rev_rxn_ids: &[String],
-    rev_stoich_rows_by_species: &[Vec<(usize, BigInt)>],
+    cycles: &[Vec<(usize, BigInt)>],
     k_eq_by_rxn: &[Option<f64>],
     log_tolerance: f64,
 ) -> Vec<WegscheiderViolation> {
-    let n_rev = rev_rxn_ids.len();
-    let cycles = sparse_exact_right_nullspace(n_rev, rev_stoich_rows_by_species);
     let mut violations = Vec::new();
     for (c_idx, cycle) in cycles.iter().enumerate() {
         let mut log_prod = 0.0f64;
@@ -196,11 +193,22 @@ pub fn audit_wegscheider_detailed_balance(
                 all_known = false;
                 break;
             }
-            let w_f64 = w.to_string().parse::<f64>().unwrap_or(0.0);
+            let Some(w_f64) = w.to_f64() else {
+                all_known = false;
+                break;
+            };
+            if !w_f64.is_finite() {
+                all_known = false;
+                break;
+            }
+            let Some(rxn_id) = rev_rxn_ids.get(*r_idx) else {
+                all_known = false;
+                break;
+            };
             log_prod += w_f64 * keq.ln();
-            desc.push((rev_rxn_ids[*r_idx].clone(), w.to_string()));
+            desc.push((rxn_id.clone(), w.to_string()));
         }
-        if all_known && log_prod.abs() > log_tolerance {
+        if all_known && log_prod.is_finite() && log_prod.abs() > log_tolerance {
             violations.push(WegscheiderViolation {
                 cycle_index: c_idx,
                 cycle_reactions: desc,
@@ -209,6 +217,20 @@ pub fn audit_wegscheider_detailed_balance(
         }
     }
     violations
+}
+
+/// Wegscheider Detailed Balance Auditor (2nd Law on closed internal reversible cycles):
+/// For every closed internal reversible cycle `w ∈ ker(N_rev)`, thermodynamics requires
+/// `∏_j K_{eq,j}^{w_j} = 1` (i.e. `∑ w_j ln(K_{eq,j}) = 0`).
+pub fn audit_wegscheider_detailed_balance(
+    rev_rxn_ids: &[String],
+    rev_stoich_rows_by_species: &[Vec<(usize, BigInt)>],
+    k_eq_by_rxn: &[Option<f64>],
+    log_tolerance: f64,
+) -> Vec<WegscheiderViolation> {
+    let n_rev = rev_rxn_ids.len();
+    let cycles = sparse_exact_right_nullspace(n_rev, rev_stoich_rows_by_species);
+    audit_wegscheider_from_cycles(rev_rxn_ids, &cycles, k_eq_by_rxn, log_tolerance)
 }
 
 #[cfg(test)]

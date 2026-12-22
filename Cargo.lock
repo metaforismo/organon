@@ -318,7 +318,7 @@ checksum = "384b8ab6d37215f3c5301a95a4accb5d64aa607f1fcb26a11b5303878451b4fe"
 
 [[package]]
 name = "organon-cegis"
-version = "1.2.1"
+version = "1.2.2"
 dependencies = [
  "organon-ir",
  "organon-sym",
@@ -327,7 +327,7 @@ dependencies = [
 
 [[package]]
 name = "organon-cellml"
-version = "1.2.1"
+version = "1.2.2"
 dependencies = [
  "num-bigint",
  "num-rational",
@@ -343,7 +343,7 @@ dependencies = [
 
 [[package]]
 name = "organon-cert"
-version = "1.2.1"
+version = "1.2.2"
 dependencies = [
  "blake3",
  "num-bigint",
@@ -357,7 +357,7 @@ dependencies = [
 
 [[package]]
 name = "organon-certgen"
-version = "1.2.1"
+version = "1.2.2"
 dependencies = [
  "num-bigint",
  "num-integer",
@@ -371,7 +371,7 @@ dependencies = [
 
 [[package]]
 name = "organon-cli"
-version = "1.2.1"
+version = "1.2.2"
 dependencies = [
  "clap",
  "num-bigint",
@@ -398,7 +398,7 @@ dependencies = [
 
 [[package]]
 name = "organon-dsl"
-version = "1.2.1"
+version = "1.2.2"
 dependencies = [
  "num-bigint",
  "num-rational",
@@ -413,7 +413,7 @@ dependencies = [
 
 [[package]]
 name = "organon-eval"
-version = "1.2.1"
+version = "1.2.2"
 dependencies = [
  "blake3",
  "num-bigint",
@@ -428,7 +428,7 @@ dependencies = [
 
 [[package]]
 name = "organon-falsify"
-version = "1.2.1"
+version = "1.2.2"
 dependencies = [
  "organon-numerics",
  "serde",
@@ -436,7 +436,7 @@ dependencies = [
 
 [[package]]
 name = "organon-ir"
-version = "1.2.1"
+version = "1.2.2"
 dependencies = [
  "num-bigint",
  "num-integer",
@@ -448,7 +448,7 @@ dependencies = [
 
 [[package]]
 name = "organon-mcp"
-version = "1.2.1"
+version = "1.2.2"
 dependencies = [
  "num-bigint",
  "num-rational",
@@ -473,7 +473,7 @@ dependencies = [
 
 [[package]]
 name = "organon-numerics"
-version = "1.2.1"
+version = "1.2.2"
 dependencies = [
  "num-bigint",
  "num-integer",
@@ -484,7 +484,7 @@ dependencies = [
 
 [[package]]
 name = "organon-oed"
-version = "1.2.1"
+version = "1.2.2"
 dependencies = [
  "organon-numerics",
  "serde",
@@ -492,7 +492,7 @@ dependencies = [
 
 [[package]]
 name = "organon-sbml"
-version = "1.2.1"
+version = "1.2.2"
 dependencies = [
  "num-bigint",
  "num-rational",
@@ -504,7 +504,7 @@ dependencies = [
 
 [[package]]
 name = "organon-sos"
-version = "1.2.1"
+version = "1.2.2"
 dependencies = [
  "num-bigint",
  "num-integer",
@@ -518,16 +518,17 @@ dependencies = [
 
 [[package]]
 name = "organon-sym"
-version = "1.2.1"
+version = "1.2.2"
 dependencies = [
  "num-rational",
+ "num-traits",
  "organon-ir",
  "serde",
 ]
 
 [[package]]
 name = "organon-thermo"
-version = "1.2.1"
+version = "1.2.2"
 dependencies = [
  "num-bigint",
  "num-integer",
@@ -540,7 +541,7 @@ dependencies = [
 
 [[package]]
 name = "organon-wasm"
-version = "1.2.1"
+version = "1.2.2"
 dependencies = [
  "num-bigint",
  "num-traits",

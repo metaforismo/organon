@@ -39,6 +39,9 @@ class RlvrResult:
         )
 
 
+MAX_RPC_LINE_BYTES = 16 * 1024 * 1024
+
+
 class OrganonWorkerPool:
     """Persistent async worker pool over `organon-mcp` for high-throughput RLVR & agent tooling."""
 
@@ -47,11 +50,14 @@ class OrganonWorkerPool:
         binary: str = "organon-mcp",
         workers: int = 4,
         env: dict[str, str] | None = None,
+        timeout: float = 120.0,
     ) -> None:
         self._binary = binary
         self._workers = max(1, workers)
         self._env = {**os.environ, **(env or {})}
-        self._queue: asyncio.Queue[asyncio.subprocess.Process] = asyncio.Queue()
+        self._timeout = timeout
+        self._sem = asyncio.Semaphore(self._workers)
+        self._idle: list[asyncio.subprocess.Process] = []
         self._procs: list[asyncio.subprocess.Process] = []
         self._req_id = 0
 
@@ -62,31 +68,53 @@ class OrganonWorkerPool:
     async def __aexit__(self, *_: Any) -> None:
         await self.close()
 
-    async def start(self) -> None:
-        for _ in range(self._workers):
-            proc = await asyncio.create_subprocess_exec(
-                self._binary,
-                stdin=asyncio.subprocess.PIPE,
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.DEVNULL,
-                env=self._env,
-            )
+    async def _spawn_worker(self) -> asyncio.subprocess.Process:
+        proc = await asyncio.create_subprocess_exec(
+            self._binary,
+            stdin=asyncio.subprocess.PIPE,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.DEVNULL,
+            env=self._env,
+            limit=MAX_RPC_LINE_BYTES,
+        )
+        try:
             await self._rpc(proc, "initialize", {})
-            self._procs.append(proc)
-            await self._queue.put(proc)
+        except BaseException:
+            await self._terminate_proc(proc)
+            raise
+        self._procs.append(proc)
+        return proc
+
+    async def _terminate_proc(self, proc: asyncio.subprocess.Process) -> None:
+        if proc in self._procs:
+            self._procs.remove(proc)
+        if proc.stdin is not None and not proc.stdin.is_closing():
+            try:
+                proc.stdin.close()
+            except Exception:
+                pass
+        if proc.returncode is None:
+            proc.terminate()
+            try:
+                await asyncio.wait_for(proc.wait(), timeout=5.0)
+            except asyncio.TimeoutError:
+                proc.kill()
+                await proc.wait()
+
+    async def start(self) -> None:
+        try:
+            for _ in range(self._workers):
+                proc = await self._spawn_worker()
+                self._idle.append(proc)
+        except BaseException:
+            await self.close()
+            raise
 
     async def close(self) -> None:
-        for proc in self._procs:
-            if proc.returncode is None:
-                proc.terminate()
-                try:
-                    await asyncio.wait_for(proc.wait(), timeout=5.0)
-                except asyncio.TimeoutError:
-                    proc.kill()
-                    await proc.wait()
+        self._idle.clear()
+        for proc in list(self._procs):
+            await self._terminate_proc(proc)
         self._procs.clear()
-        while not self._queue.empty():
-            self._queue.get_nowait()
 
     async def _rpc(
         self, proc: asyncio.subprocess.Process, method: str, params: dict[str, Any]
@@ -98,37 +126,62 @@ class OrganonWorkerPool:
         )
         assert proc.stdin is not None and proc.stdout is not None
         proc.stdin.write(payload.encode("utf-8"))
-        await proc.stdin.drain()
-        raw = await proc.stdout.readline()
+        await asyncio.wait_for(proc.stdin.drain(), timeout=self._timeout)
+        raw = await asyncio.wait_for(proc.stdout.readline(), timeout=self._timeout)
         if not raw:
             raise RuntimeError("organon-mcp worker closed stdout unexpectedly")
         return json.loads(raw.decode("utf-8"))
 
+    async def _run_on_worker(self, method: str, params: dict[str, Any]) -> dict[str, Any]:
+        # Semaphore-bounded slot pool: slots can NEVER leak or deadlock even if spawn fails or task is cancelled.
+        async with self._sem:
+            proc: asyncio.subprocess.Process | None = None
+            while self._idle:
+                cand = self._idle.pop()
+                if cand.returncode is None:
+                    proc = cand
+                    break
+                await self._terminate_proc(cand)
+            if proc is None:
+                proc = await self._spawn_worker()
+            healthy = False
+            try:
+                resp = await self._rpc(proc, method, params)
+                healthy = True
+                return resp
+            finally:
+                if healthy and proc.returncode is None:
+                    self._idle.append(proc)
+                else:
+                    await self._terminate_proc(proc)
+
     async def list_tools(self) -> list[dict[str, Any]]:
-        proc = await self._queue.get()
-        try:
-            resp = await self._rpc(proc, "tools/list", {})
-            return list(resp["result"]["tools"])
-        finally:
-            await self._queue.put(proc)
+        resp = await self._run_on_worker("tools/list", {})
+        return list(resp["result"]["tools"])
 
     async def call_tool(self, name: str, arguments: dict[str, Any]) -> dict[str, Any]:
-        proc = await self._queue.get()
-        try:
-            resp = await self._rpc(proc, "tools/call", {"name": name, "arguments": arguments})
-            if "error" in resp and resp["error"] is not None:
-                raise RuntimeError(resp["error"]["message"])
-            return json.loads(resp["result"]["content"][0]["text"])
-        finally:
-            await self._queue.put(proc)
+        resp = await self._run_on_worker("tools/call", {"name": name, "arguments": arguments})
+        if "error" in resp and resp["error"] is not None:
+            raise RuntimeError(resp["error"]["message"])
+        result = resp["result"]
+        if result.get("isError"):
+            text = result.get("content", [{}])[0].get("text", "MCP tool error")
+            raise RuntimeError(text)
+        return json.loads(result["content"][0]["text"])
 
     async def verify_lean(self, task: dict[str, Any]) -> RlvrResult:
         raw = await self.call_tool("organon_verify_lean", task)
         return RlvrResult.from_dict(raw)
 
-    async def verify_batch(self, tasks: list[dict[str, Any]]) -> list[RlvrResult]:
+    async def verify_batch(
+        self, tasks: list[dict[str, Any]], return_exceptions: bool = False
+    ) -> list[Any]:
         """Evaluate an RLVR rollout batch concurrently across all warm workers."""
-        return list(await asyncio.gather(*(self.verify_lean(t) for t in tasks)))
+        return list(
+            await asyncio.gather(
+                *(self.verify_lean(t) for t in tasks), return_exceptions=return_exceptions
+            )
+        )
 
     async def inspect(self, path: str) -> dict[str, Any]:
         return await self.call_tool("organon_inspect", {"path": path})
@@ -240,6 +293,7 @@ class OrganonWorkerPool:
         offset_c: str | None = None,
         h_poly: list[Any] | None = None,
         alpha: str | None = None,
+        auto_constraint: list[Any] | None = None,
         constraints: list[dict[str, Any]] | None = None,
         max_iters: int = 1500,
         emit_cert_path: str | None = None,
@@ -262,6 +316,8 @@ class OrganonWorkerPool:
             args["h_poly"] = h_poly
         if alpha is not None:
             args["alpha"] = alpha
+        if auto_constraint is not None:
+            args["auto_constraint"] = auto_constraint
         if constraints is not None:
             args["constraints"] = constraints
         if emit_cert_path is not None:
@@ -271,20 +327,12 @@ class OrganonWorkerPool:
         return await self.call_tool("organon_certify_sos", args)
 
     async def list_resources(self) -> list[dict[str, Any]]:
-        proc = await self._queue.get()
-        try:
-            resp = await self._rpc(proc, "resources/list", {})
-            return resp["result"]["resources"]
-        finally:
-            await self._queue.put(proc)
+        resp = await self._run_on_worker("resources/list", {})
+        return resp["result"]["resources"]
 
     async def list_prompts(self) -> list[dict[str, Any]]:
-        proc = await self._queue.get()
-        try:
-            resp = await self._rpc(proc, "prompts/list", {})
-            return resp["result"]["prompts"]
-        finally:
-            await self._queue.put(proc)
+        resp = await self._run_on_worker("prompts/list", {})
+        return resp["result"]["prompts"]
 
 
 class OrganonClient:
@@ -311,7 +359,11 @@ class OrganonClient:
     def close(self) -> None:
         if self._proc.poll() is None:
             self._proc.terminate()
-            self._proc.wait(timeout=5)
+            try:
+                self._proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                self._proc.kill()
+                self._proc.wait()
 
     def _rpc(self, method: str, params: dict[str, Any]) -> dict[str, Any]:
         self._req_id += 1
@@ -330,4 +382,8 @@ class OrganonClient:
         resp = self._rpc("tools/call", {"name": name, "arguments": arguments})
         if "error" in resp and resp["error"] is not None:
             raise RuntimeError(resp["error"]["message"])
-        return json.loads(resp["result"]["content"][0]["text"])
+        result = resp["result"]
+        if result.get("isError"):
+            text = result.get("content", [{}])[0].get("text", "MCP tool error")
+            raise RuntimeError(text)
+        return json.loads(result["content"][0]["text"])

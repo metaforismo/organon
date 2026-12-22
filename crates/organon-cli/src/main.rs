@@ -46,7 +46,7 @@ use std::process::Command;
 #[derive(Parser)]
 #[command(
     name = "organon",
-    version = "1.1.0",
+    version = env!("CARGO_PKG_VERSION"),
     about = "Formal compiler of falsifiable science: SBML/.orgn audit, kernel-agnostic .orgnc certificates, Lean 4 / AnTT export, CEGIS discovery & RLVR gate."
 )]
 struct Cli {
@@ -207,7 +207,7 @@ fn compute_tcb_hash(kernel_dir: &Path) -> String {
     collect_lean_files(kernel_dir, &mut files);
     files.sort();
     if files.is_empty() {
-        return "organon-kernel-0.8".to_string();
+        return format!("organon-kernel-{}", env!("CARGO_PKG_VERSION"));
     }
     let mut hasher = Sha256::new();
     for f in files {
@@ -243,6 +243,7 @@ fn collect_lean_files(dir: &Path, out: &mut Vec<PathBuf>) {
 fn audit_sbml_file(
     sbml_path: &Path,
     tcb_hash: &str,
+    emit_lean: bool,
 ) -> Result<(ModelAuditSummary, Vec<OrganonBundle>, String), Box<dyn std::error::Error>> {
     let xml = fs::read_to_string(sbml_path)?;
     let model = parse_sbml(&xml)?;
@@ -324,7 +325,7 @@ fn audit_sbml_file(
         .collect();
 
     let mut lean_combined = String::new();
-    if !cons_basis.is_empty() {
+    if emit_lean && !cons_basis.is_empty() {
         lean_combined.push_str(&emit_sparse_crnt_module(
             &model.id,
             dyn_sp.len(),
@@ -357,7 +358,7 @@ fn audit_sbml_file(
                 );
                 verify_bundle_independent(&b)?;
                 bundles.push(b);
-                if lean_combined.is_empty() {
+                if emit_lean && lean_combined.is_empty() {
                     let mu_bi: Vec<(usize, BigInt)> = mu_sparse
                         .iter()
                         .filter_map(|(i, s)| s.parse::<BigInt>().ok().map(|v| (*i, v)))
@@ -415,7 +416,7 @@ fn audit_sbml_file(
         );
         verify_bundle_independent(&b)?;
         bundles.push(b);
-        if lean_combined.is_empty() {
+        if emit_lean && lean_combined.is_empty() {
             lean_combined.push_str(&emit_thomas_module(
                 &model.id,
                 &edges,
@@ -508,7 +509,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             json,
         } => {
             let tcb_hash = compute_tcb_hash(&lean_dir.join("src/OrganonKernel"));
-            let (summary, bundles, lean_src) = audit_sbml_file(&sbml_path, &tcb_hash)?;
+            let want_lean = emit_lean.is_some() || export_bundle.is_some();
+            let (summary, bundles, lean_src) = audit_sbml_file(&sbml_path, &tcb_hash, want_lean)?;
 
             if let Some(cert_path) = emit_cert {
                 fs::write(&cert_path, serde_json::to_string_pretty(&bundles)?)?;
@@ -540,7 +542,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                      - **Thomas**: `is_dag={}`, `no_negative_cycles={}`, `ambiguous_edges={}`\n\
                      - **TCB Hash**: `{}`\n\
                      - **Verified `.orgnc` Certificates**: {} (BLAKE3-sealed)\n\n\
-                     ## BibTeX Citation\n```bibtex\n@software{{organon2026,\n  title = {{Organon: Formal Compiler of Falsifiable Science}},\n  version = {{0.8.0}},\n  url = {{https://github.com/metaforismo/organon}}\n}}\n```\n",
+                     ## BibTeX Citation\n```bibtex\n@software{{organon2026,\n  title = {{Organon: Formal Compiler of Falsifiable Science}},\n  version = {{{}}},\n  url = {{https://github.com/metaforismo/organon}}\n}}\n```\n",
                     summary.model_id,
                     summary.model_class,
                     summary.total_species,
@@ -555,7 +557,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     summary.thomas_no_negative_cycles,
                     summary.ambiguous_jacobian_edges,
                     tcb_hash,
-                    summary.certificates_verified
+                    summary.certificates_verified,
+                    env!("CARGO_PKG_VERSION")
                 );
                 fs::write(bundle_dir.join("REPORT.md"), md)?;
             }
@@ -645,7 +648,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                             break;
                         }
                         let p = &xmls_ref[i];
-                        match audit_sbml_file(p, tcb_ref) {
+                        match audit_sbml_file(p, tcb_ref, false) {
                             Ok((summary, _, _)) => {
                                 col_ref
                                     .lock()

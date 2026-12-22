@@ -34,6 +34,9 @@ const STRICT_FORBIDDEN_TOKENS: &[(&str, &str)] = &[
         "ofReduceBool",
         "Direct `Lean.ofReduceBool` bypass forbidden",
     ),
+    ("ofReduceNat", "Direct `Lean.ofReduceNat` bypass forbidden"),
+    ("reduceBool", "Direct `Lean.reduceBool` bypass forbidden"),
+    ("reduceNat", "Direct `Lean.reduceNat` bypass forbidden"),
     (
         "trustCompiler",
         "Direct `Lean.trustCompiler` bypass forbidden",
@@ -156,6 +159,61 @@ const STRICT_FORBIDDEN_TOKENS: &[(&str, &str)] = &[
         "run_meta",
         "Arbitrary MetaM `run_meta` execution forbidden (RCE)",
     ),
+    (
+        "run_tac",
+        "Arbitrary TacticM `run_tac` execution forbidden (RCE)",
+    ),
+    (
+        "export",
+        "Namespace `export` aliasing forbidden in strict RLVR",
+    ),
+    ("#exit", "Command `#exit` forbidden in strict RLVR"),
+    ("#lint", "Command `#lint` forbidden in strict RLVR"),
+    ("#find", "Command `#find` forbidden in strict RLVR"),
+    ("#where", "Command `#where` forbidden in strict RLVR"),
+    (
+        "#check_failure",
+        "Command `#check_failure` forbidden in strict RLVR",
+    ),
+    (
+        "attribute",
+        "Standalone `attribute` command forbidden in strict RLVR",
+    ),
+    (
+        "simproc",
+        "Custom `simproc` meta execution forbidden in strict RLVR",
+    ),
+    (
+        "dsimproc",
+        "Custom `dsimproc` meta execution forbidden in strict RLVR",
+    ),
+    (
+        "simproc_decl",
+        "Custom `simproc_decl` forbidden in strict RLVR",
+    ),
+    (
+        "dsimproc_decl",
+        "Custom `dsimproc_decl` forbidden in strict RLVR",
+    ),
+    (
+        "builtin_simproc",
+        "Builtin `simproc` forbidden in strict RLVR",
+    ),
+    (
+        "builtin_dsimproc",
+        "Builtin `dsimproc` forbidden in strict RLVR",
+    ),
+    (
+        "initialize_simproc",
+        "Simproc initializer forbidden in strict RLVR",
+    ),
+    (
+        "builtin_command_elab",
+        "Builtin command elaborator forbidden",
+    ),
+    ("builtin_term_elab", "Builtin term elaborator forbidden"),
+    ("builtin_tactic_elab", "Builtin tactic elaborator forbidden"),
+    ("builtin_attr", "Builtin attribute registration forbidden"),
 ];
 
 fn is_ident_continue(b: u8) -> bool {
@@ -212,10 +270,27 @@ pub fn scan_lean_strict(source: &str) -> Vec<LexerViolation> {
         if b == b'\'' && !prev_was_ident {
             i += 1;
             if i < len && bytes[i] == b'\\' {
-                i += 2; // skip escaped char
-                        // Skip hex/unicode escape digits until closing quote or newline
+                i += 1; // skip backslash
+                if i < len && bytes[i] != b'\n' {
+                    let esc_len = source[i..]
+                        .chars()
+                        .next()
+                        .map(|c| c.len_utf8())
+                        .unwrap_or(1);
+                    i += esc_len;
+                }
+                // Skip hex/unicode escape digits until closing quote or newline
                 while i < len && bytes[i] != b'\'' && bytes[i] != b'\n' {
-                    i += 1;
+                    let step = if bytes[i] < 0x80 {
+                        1
+                    } else {
+                        source[i..]
+                            .chars()
+                            .next()
+                            .map(|c| c.len_utf8())
+                            .unwrap_or(1)
+                    };
+                    i += step;
                 }
             } else if i < len && bytes[i] != b'\n' {
                 let ch_len = source[i..]
@@ -336,18 +411,12 @@ pub fn scan_lean_strict(source: &str) -> Vec<LexerViolation> {
             continue;
         }
 
-        prev_was_ident = false;
-        // Advance cleanly by full UTF-8 character width so multi-byte Lean math symbols (→, ∀, ≤) never slice mid-char
-        let step = if b < 0x80 {
-            1
-        } else {
-            source[i..]
-                .chars()
-                .next()
-                .map(|c| c.len_utf8())
-                .unwrap_or(1)
-        };
-        i += step;
+        // Advance cleanly by full UTF-8 character width so multi-byte Lean math symbols (→, ∀, ≤) never slice mid-char.
+        // Preserve `prev_was_ident = true` for Unicode alphabetic/subscript identifier chars (e.g., `α'`, `x₁'`) so
+        // prime suffixes are not mistaken for char literals.
+        let ch = source[i..].chars().next().unwrap_or('\0');
+        prev_was_ident = ch.is_alphabetic() || matches!(ch, '₀'..='₉' | 'ₐ'..='ₜ');
+        i += ch.len_utf8();
     }
 
     if block_comment_depth > 0 {

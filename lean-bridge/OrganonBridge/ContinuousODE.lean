@@ -18,21 +18,17 @@ open OrganonKernel
 open OrganonKernel.Dynamics
 open OrganonKernel.Dynamics.IntervalArith
 
-/-- Abstract real-analysis Mean-Value / Taylor-Lagrange lifting interface.
-    When `Mathlib` is enabled in `lean-bridge/lakefile.toml`, a single instance
-    populates every field from `Mathlib.Analysis.Calculus.MeanValue` and
-    `Mathlib.Analysis.Calculus.Taylor`:
-      - `zeroDerivConst`       := `is_const_of_deriv_eq_zero`
-      - `nonposDerivAntitone`  := `antitone_of_deriv_nonpos`
-      - `picardMeanValueStep`  := `exists_hasDerivAt_eq_slope` + Banach fixed-point invariance
-      - `taylorOrder2Step`     := `taylor_mean_remainder_lagrange` (order 2)
--/
+/-- Abstract real-analysis interface skeleton (currently uninstantiated without Mathlib).
+    When `Mathlib` is enabled in `lean-bridge/lakefile.toml`, a single instance populates
+    `embedQ`, `leR`, `HasDerivAtR`, and `zeroDerivConst` from `Real` and
+    `Mathlib.Analysis.Calculus.MeanValue.is_const_of_deriv_eq_zero`. -/
 structure ContinuousAnalysisBackend (RealT : Type) where
   embedQ : ExactRat → RealT
   leR : RealT → RealT → Prop
+  HasDerivAtR : (RealT → RealT) → RealT → RealT → Prop
   embedQ_mono : ∀ {a b : ExactRat}, a ≤ b → leR (embedQ a) (embedQ b)
-  zeroDerivConst : (f : RealT → RealT) → (∀ t, f t = f (embedQ ExactRat.zero)) →
-    ∀ t₁ t₂, f t₁ = f t₂
+  zeroDerivConst : ∀ (f : RealT → RealT),
+    (∀ t, HasDerivAtR f t (embedQ ExactRat.zero)) → ∀ t₁ t₂, f t₁ = f t₂
 
 /-- Real-valued containment of a point `x : RealT` inside an `OrganonKernel.IntervalQ`. -/
 def inBoxR {RealT : Type} (B : ContinuousAnalysisBackend RealT) (I : IntervalQ) (x : RealT) : Prop :=

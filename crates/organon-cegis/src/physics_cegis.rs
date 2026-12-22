@@ -83,11 +83,14 @@ pub fn synthesize_dimensional_physics_correction(
                 }
             }
             let denom: f64 = phi.iter().map(|v| v * v).sum();
-            if denom <= 1e-30 || !denom.is_finite() {
+            if denom <= 0.0 || !denom.is_finite() {
                 return;
             }
             let numer: f64 = phi.iter().zip(residuals.iter()).map(|(v, r)| v * r).sum();
             let coeff = numer / denom;
+            if !coeff.is_finite() {
+                return;
+            }
             let mse_after: f64 = phi
                 .iter()
                 .zip(residuals.iter())
@@ -98,7 +101,7 @@ pub fn synthesize_dimensional_physics_correction(
                 .sum::<f64>()
                 / (residuals.len() as f64);
             let rms_after = mse_after.sqrt();
-            let ratio = rms_before / rms_after.max(1e-15);
+            let ratio = rms_before / rms_after.max(rms_before * 1e-12).max(f64::MIN_POSITIVE);
             if ratio > 2.0 {
                 let mut terms = Vec::new();
                 let mut active = Vec::new();

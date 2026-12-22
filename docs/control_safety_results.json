@@ -4,16 +4,16 @@
     "system": "Quadrotor Vertical Hover (Drag)",
     "property": "CBF h=4-2z^2-v^2>=0 (auto S-proc) + 20-step O2 tube",
     "sos": {
-      "rust_ms": 606.35,
-      "microcheck_ms": 14.97,
-      "lean_ms": 3558.6,
-      "blake3": "59dadabeb33956ff",
-      "stdout": "CERTIFIED SOS 'c01_quadrotor_cbf' (scale=1, gram_dim=2, terms=2, iters=10) [blake3=59dadabeb33956ff0e3fa12a5b8f7d9327f606bc130714dc343d27f5a14c3f0f]"
+      "rust_ms": 13.8,
+      "microcheck_ms": 4.39,
+      "lean_ms": 269.9,
+      "blake3": "e2e8c1cc9fad9ec4",
+      "stdout": "CERTIFIED SOS 'c01_quadrotor_cbf' (scale=1, gram_dim=2, terms=2, iters=10) [blake3=e2e8c1cc9fad9ec4f696d59827243775508690e6d7241c10c27457a9c9006cfc]"
     },
     "ode": {
-      "rust_ms": 295.64,
-      "microcheck_ms": 35.25,
-      "lean_ms": 120340.9
+      "rust_ms": 40.58,
+      "microcheck_ms": 15.13,
+      "lean_ms": 6431.6
     }
   },
   {
@@ -21,16 +21,16 @@
     "system": "Stabilized Inverted Pendulum",
     "property": "Nonlinear ROA |theta|<=1 via Auto S-Proc (-Vdot>=0 on g>=0)",
     "sos": {
-      "rust_ms": 42.73,
-      "microcheck_ms": 37.93,
-      "lean_ms": 5704.9,
-      "blake3": "ba2d500054857fb5",
-      "stdout": "CERTIFIED SOS 'c02_inv_pendulum_roa' (scale=40, gram_dim=4, terms=4, iters=10) [blake3=ba2d500054857fb5398e173f9de92c9122d9ec7402888bbf92b8a8d8b09642eb]"
+      "rust_ms": 19.01,
+      "microcheck_ms": 6.04,
+      "lean_ms": 482.3,
+      "blake3": "cf8661499ef795b2",
+      "stdout": "CERTIFIED SOS 'c02_inv_pendulum_roa' (scale=40, gram_dim=4, terms=4, iters=10) [blake3=cf8661499ef795b2979e6d20f29fca866dbd3342cd0e984543ca3686c3762c08]"
     },
     "ode": {
-      "rust_ms": 365.48,
-      "microcheck_ms": 44.22,
-      "lean_ms": 100596.3
+      "rust_ms": 48.02,
+      "microcheck_ms": 20.92,
+      "lean_ms": 7306.1
     }
   },
   {
@@ -38,16 +38,16 @@
     "system": "3D Rigid-Body Spacecraft (Euler)",
     "property": "Global Nonlinear Attitude Lyapunov V=||w||^2 + 20-step O2 tube",
     "sos": {
-      "rust_ms": 38.49,
-      "microcheck_ms": 15.62,
-      "lean_ms": 2335.6,
-      "blake3": "6a6c3f3332b117db",
-      "stdout": "CERTIFIED SOS 'c03_spacecraft_euler_lyap' (scale=1, gram_dim=3, terms=3, iters=10) [blake3=6a6c3f3332b117db22d2a14c0d9539ea7344ae662333cb7a79c9065ca866cb11]"
+      "rust_ms": 20.32,
+      "microcheck_ms": 10.05,
+      "lean_ms": 312.0,
+      "blake3": "1204957d22bca7f2",
+      "stdout": "CERTIFIED SOS 'c03_spacecraft_euler_lyap' (scale=1, gram_dim=3, terms=3, iters=10) [blake3=1204957d22bca7f2a0c8c88c5898ee4b4c606b068ac7ad2bda8cd01bf2146c60]"
     },
     "ode": {
-      "rust_ms": 558.22,
-      "microcheck_ms": 78.71,
-      "lean_ms": 61823.6
+      "rust_ms": 88.28,
+      "microcheck_ms": 29.63,
+      "lean_ms": 10502.8
     }
   },
   {
@@ -55,16 +55,16 @@
     "system": "Autonomous Robot Velocity Envelope",
     "property": "Global Nonlinear CBF h=4-vx^2-vy^2>=0 + 20-step O2 tube",
     "sos": {
-      "rust_ms": 49.69,
-      "microcheck_ms": 17.73,
-      "lean_ms": 1336.4,
-      "blake3": "49f4ea1510cbb25c",
-      "stdout": "CERTIFIED SOS 'c04_mobile_robot_cbf' (scale=18, gram_dim=4, terms=4, iters=10) [blake3=49f4ea1510cbb25c6c5e85989f195a9c381362099d0aa505357766d1fb236029]"
+      "rust_ms": 12.06,
+      "microcheck_ms": 6.89,
+      "lean_ms": 254.3,
+      "blake3": "99f1e2f3b8ec709d",
+      "stdout": "CERTIFIED SOS 'c04_mobile_robot_cbf' (scale=18, gram_dim=6, terms=4, iters=1500) [blake3=99f1e2f3b8ec709d6db7bfd05674403ecd29870803ed0b94a1b075308b98c2c6]"
     },
     "ode": {
-      "rust_ms": 117.71,
-      "microcheck_ms": 60.45,
-      "lean_ms": 21324.5
+      "rust_ms": 45.39,
+      "microcheck_ms": 15.97,
+      "lean_ms": 9141.6
     }
   },
   {
@@ -72,11 +72,11 @@
     "system": "Circular Obstacle Avoidance (CBF)",
     "property": "Auto S-Proc CBF h=x^2+y^2-1>=0 (negative inside obstacle, >=0 outside)",
     "sos": {
-      "rust_ms": 61.53,
-      "microcheck_ms": 31.9,
-      "lean_ms": 1287.6,
-      "blake3": "e67fbccb05b7a6b1",
-      "stdout": "CERTIFIED SOS 'c05_obstacle_avoidance_cbf' (scale=9, gram_dim=5, terms=5, iters=10) [blake3=e67fbccb05b7a6b1337624196407599dfa12d65873dc30803db81d687e02f3ed]"
+      "rust_ms": 20.34,
+      "microcheck_ms": 7.13,
+      "lean_ms": 373.4,
+      "blake3": "3c704d6d4495840b",
+      "stdout": "CERTIFIED SOS 'c05_obstacle_avoidance_cbf' (scale=9, gram_dim=5, terms=5, iters=10) [blake3=3c704d6d4495840bd7ceef600a1002c4cbcf9903a98ce88f56d9cc99b72692f1]"
     },
     "ode": null
   },
@@ -85,16 +85,16 @@
     "system": "Bioreactor Thermal Safety (CBF)",
     "property": "Nonlinear Thermal Runaway Barrier h=4-c^2-T^2>=0 + 20-step O2 tube",
     "sos": {
-      "rust_ms": 22.24,
-      "microcheck_ms": 13.59,
-      "lean_ms": 2095.4,
-      "blake3": "21384dc1c1947362",
-      "stdout": "CERTIFIED SOS 'c06_bioreactor_cbf' (scale=56, gram_dim=5, terms=5, iters=10) [blake3=21384dc1c194736262717f8c0d35e8c3ab54f10bd597a7e7cadf1ddbd57418ae]"
+      "rust_ms": 7.59,
+      "microcheck_ms": 5.04,
+      "lean_ms": 362.1,
+      "blake3": "771b251c2621063e",
+      "stdout": "CERTIFIED SOS 'c06_bioreactor_cbf' (scale=28, gram_dim=5, terms=5, iters=10) [blake3=771b251c2621063e496e7d26a4e00bff47e39d27c97f812d70578103fcf3bb0d]"
     },
     "ode": {
-      "rust_ms": 185.26,
-      "microcheck_ms": 69.49,
-      "lean_ms": 58490.2
+      "rust_ms": 66.49,
+      "microcheck_ms": 24.66,
+      "lean_ms": 7353.2
     }
   }
 ]

@@ -12,7 +12,7 @@
 use num_bigint::BigInt;
 use num_integer::Integer;
 use num_rational::BigRational;
-use num_traits::{One, Signed, ToPrimitive, Zero};
+use num_traits::{FromPrimitive, One, Signed, ToPrimitive, Zero};
 use organon_cert::{
     verify_bundle_independent, CertMono, CertPolyInt, CertSosDecomp, CertificatePayload,
     OrganonBundle,
@@ -46,31 +46,42 @@ pub struct SosRefutationWitness {
     pub value: String,
 }
 
-/// Canonicalize a monomial (merge duplicate variables, sort by var index, drop zero exponents).
-pub fn canonical_mono(mono: &[(usize, u32)]) -> CertMono {
+/// Checked canonicalization of a monomial (rejects `u32` exponent overflow).
+pub fn checked_canonical_mono(mono: &[(usize, u32)]) -> Result<CertMono, String> {
     let mut map: BTreeMap<usize, u32> = BTreeMap::new();
     for &(v, e) in mono {
         if e > 0 {
-            *map.entry(v).or_insert(0) += e;
+            let entry = map.entry(v).or_insert(0);
+            *entry = entry
+                .checked_add(e)
+                .ok_or_else(|| format!("MONOMIAL_EXPONENT_OVERFLOW on var {}", v))?;
         }
     }
-    map.into_iter().collect()
+    Ok(map.into_iter().filter(|(_, e)| *e > 0).collect())
+}
+
+/// Canonicalize a monomial (merge duplicate variables, sort by var index, drop zero exponents).
+pub fn canonical_mono(mono: &[(usize, u32)]) -> CertMono {
+    checked_canonical_mono(mono).expect("Monomial exponent overflow in organon-sos")
+}
+
+/// Checked product of two monomials (rejects `u32` exponent overflow).
+pub fn checked_mul_mono(a: &[(usize, u32)], b: &[(usize, u32)]) -> Result<CertMono, String> {
+    let mut map: BTreeMap<usize, u32> = BTreeMap::new();
+    for &(v, e) in a.iter().chain(b.iter()) {
+        if e > 0 {
+            let entry = map.entry(v).or_insert(0);
+            *entry = entry
+                .checked_add(e)
+                .ok_or_else(|| format!("MONOMIAL_EXPONENT_OVERFLOW on var {}", v))?;
+        }
+    }
+    Ok(map.into_iter().filter(|(_, e)| *e > 0).collect())
 }
 
 /// Multiply two monomials.
 pub fn mul_mono(a: &[(usize, u32)], b: &[(usize, u32)]) -> CertMono {
-    let mut map: BTreeMap<usize, u32> = BTreeMap::new();
-    for &(v, e) in a {
-        if e > 0 {
-            *map.entry(v).or_insert(0) += e;
-        }
-    }
-    for &(v, e) in b {
-        if e > 0 {
-            *map.entry(v).or_insert(0) += e;
-        }
-    }
-    map.into_iter().collect()
+    checked_mul_mono(a, b).expect("Monomial exponent overflow in organon-sos")
 }
 
 /// Normalize an integer polynomial into a canonical map.
@@ -164,7 +175,21 @@ pub fn add_scaled_poly_rat(
 }
 
 /// Compute exact symbolic Lie derivative `L_f V(x) = ∑_i (∂V/∂x_i) · f_i(x)`.
+/// Validates that `v_poly` references only state variables `0..rhs.len()`.
 pub fn lie_derivative_rat(rhs: &[PolyRat], v_poly: &PolyRat) -> PolyRat {
+    let d = rhs.len();
+    for (m, c) in v_poly {
+        if !c.is_zero() {
+            for &(v, e) in m {
+                assert!(
+                    e == 0 || v < d,
+                    "Lie derivative variable index {} >= ODE dimension {}",
+                    v,
+                    d
+                );
+            }
+        }
+    }
     let mut acc: PolyRat = Vec::new();
     let one = BigRational::one();
     for (i, fi) in rhs.iter().enumerate() {
@@ -292,7 +317,6 @@ fn build_monomial_basis(target: &BTreeMap<CertMono, BigInt>) -> Result<Vec<CertM
     let mut max_total_deg = 0u32;
     let mut max_var_deg: BTreeMap<usize, u32> = BTreeMap::new();
     let mut min_var_deg: BTreeMap<usize, u32> = BTreeMap::new();
-    let mut all_even_var_parity = true;
 
     for m in target.keys() {
         let mut tot = 0u32;
@@ -301,9 +325,6 @@ fn build_monomial_basis(target: &BTreeMap<CertMono, BigInt>) -> Result<Vec<CertM
             tot += e;
             let mx = max_var_deg.entry(v).or_insert(0);
             *mx = (*mx).max(e);
-            if e % 2 != 0 {
-                all_even_var_parity = false;
-            }
         }
         max_total_deg = max_total_deg.max(tot);
     }
@@ -369,31 +390,9 @@ fn build_monomial_basis(target: &BTreeMap<CertMono, BigInt>) -> Result<Vec<CertM
         &mut basis,
     );
 
-    // Facial reduction: drop basis monomials whose square `2*m` is strictly extreme and absent
-    // from `target` (in particular, when every term has even degree in every variable and `2*m`
-    // is not in `target` and cannot cancel with any other pair).
+    // Sound iterative facial reduction: drop a basis monomial `m` ONLY when `2*m` is absent from
+    // `target` AND has no other pairwise representation `(i, j)` in `active` (strictly extreme).
     let mut active = basis;
-    if all_even_var_parity {
-        // Keep only monomials whose exponents are consistent with even-parity squares when possible
-        let even_only: Vec<CertMono> = active
-            .iter()
-            .filter(|m| {
-                let sq = mul_mono(m, m);
-                target.contains_key(&sq)
-            })
-            .cloned()
-            .collect();
-        // Check if `even_only` covers all target monomials via pairwise sums
-        let mut covered = std::collections::BTreeSet::new();
-        for a in &even_only {
-            for b in &even_only {
-                covered.insert(mul_mono(a, b));
-            }
-        }
-        if target.keys().all(|k| covered.contains(k)) && !even_only.is_empty() {
-            active = even_only;
-        }
-    }
 
     // General iterative facial reduction: if a basis monomial `m` has `2*m` equal to a monomial
     // that has NO other pair `(i, j)` (`i != j`) summing to `2*m` AND `target[2*m] == 0`,
@@ -631,8 +630,8 @@ fn factors_to_int_sos(
             for (_, ci) in &mut q_int {
                 *ci /= &coeff_gcd;
             }
-            let effective_scale = &m_lcm / &coeff_gcd;
-            let eff_w = d_r / BigRational::from_integer(&effective_scale * &effective_scale);
+            let eff_scale_q = BigRational::new(m_lcm.clone(), coeff_gcd);
+            let eff_w = d_r / (&eff_scale_q * &eff_scale_q);
             rat_terms.push((eff_w, q_int));
         } else {
             let eff_w = d_r / BigRational::from_integer(&m_lcm * &m_lcm);
@@ -704,12 +703,40 @@ pub fn synthesize_global_sos(
         return Err("Empty monomial basis after Newton-polytope pruning".to_string());
     }
 
-    // Group all (i, j) pairs by sum monomial `m_i + m_j`
+    // Exact Gatermann-Parrilo sign-symmetry reduction:
+    // If every monomial in `target` has EVEN degree in variable `v` (i.e. p(..., -x_v, ...) = p(..., x_v, ...)),
+    // then for any PSD Gram matrix Q representing p, the group-averaged Q' = (Q + D_v Q D_v)/2 is STILL PSD,
+    // represents p identically, and has Q'_{ij} = 0 whenever (deg_v(m_i) + deg_v(m_j)) is odd.
+    let mut max_var_idx = 0usize;
+    for m in &basis {
+        for &(v, _) in m {
+            max_var_idx = max_var_idx.max(v + 1);
+        }
+    }
+    let mut even_sym_vars = vec![true; max_var_idx];
+    for m in target_map.keys() {
+        for &(v, e) in m {
+            if v < max_var_idx && (e & 1) != 0 {
+                even_sym_vars[v] = false;
+            }
+        }
+    }
+    let is_sym_allowed = |prod: &CertMono| -> bool {
+        prod.iter()
+            .all(|&(v, e)| v >= max_var_idx || !even_sym_vars[v] || (e & 1) == 0)
+    };
+
+    // Group all symmetry-allowed (i, j) pairs by sum monomial `m_i + m_j`
     let mut groups: BTreeMap<CertMono, Vec<(usize, usize)>> = BTreeMap::new();
+    let mut forbidden_entries: Vec<(usize, usize)> = Vec::new();
     for i in 0..k {
         for j in 0..k {
             let prod = mul_mono(&basis[i], &basis[j]);
-            groups.entry(prod).or_default().push((i, j));
+            if is_sym_allowed(&prod) {
+                groups.entry(prod).or_default().push((i, j));
+            } else {
+                forbidden_entries.push((i, j));
+            }
         }
     }
 
@@ -782,6 +809,9 @@ pub fn synthesize_global_sos(
                     q_aff[i * k + j] += adj;
                 }
             }
+            for &(i, j) in &forbidden_entries {
+                q_aff[i * k + j] = 0.0;
+            }
             for idx in 0..(k * k) {
                 p_aff[idx] = z[idx] - q_aff[idx];
             }
@@ -789,19 +819,29 @@ pub fn synthesize_global_sos(
 
             if iter % 10 == 0 || iter == max_iters {
                 let (_, min_ev) = project_psd(&q, k, 0.0);
-                // `q` is already projected onto the affine subspace A (residual == 0 up to f64 precision),
-                // so as soon as `min_ev >= -1e-9 * scale_norm` (or strictly positive for interior floors),
-                // `q` lies in A ∩ S_+^k.
-                if min_ev >= (psd_floor * 0.5).max(-1e-9 * scale_norm)
-                    && max_aff_err <= 1e-4 * scale_norm
-                {
+                // For interior floors, stop as soon as strictly interior; for boundary floor 0.0,
+                // require tight convergence so rank-deficient Gram matrices round cleanly.
+                let ev_tol = if psd_floor > 0.0 {
+                    psd_floor * 0.5
+                } else {
+                    -1e-10 * scale_norm
+                };
+                let aff_tol = if psd_floor > 0.0 {
+                    1e-4 * scale_norm
+                } else {
+                    1e-8 * scale_norm
+                };
+                if min_ev >= ev_tol && max_aff_err <= aff_tol {
                     converged = true;
                     break;
                 }
             }
         }
         let (_, final_min_ev) = project_psd(&q, k, 0.0);
-        if converged || final_min_ev >= -1e-5 * scale_norm {
+        // Always attempt exact rational rounding when close to PSD (even on tangent
+        // rank-deficient boundaries where Dykstra converges sublinearly): exact_pivoted_ldlt
+        // and verify_bundle_independent guarantee zero false positives.
+        if converged || final_min_ev >= -0.25 * scale_norm {
             if let Ok(res) = round_and_certify_gram(
                 model_id,
                 &target_map,
@@ -851,18 +891,29 @@ fn round_and_certify_gram(
     dykstra_iters: usize,
 ) -> Result<SosSynthesisResult, String> {
     let k = basis.len();
-    let denoms: &[i64] = &[12, 60, 1000, 10_000, 1_000_000];
+    let denoms: &[i64] = &[1, 2, 4, 6, 12, 60, 1000, 10_000, 1_000_000];
 
     for &den in denoms {
         let den_bi = BigInt::from(den);
         let mut q_rat = vec![vec![BigRational::zero(); k]; k];
+        let mut non_finite = false;
         for i in 0..k {
             for j in i..k {
-                let rounded = (q_f64[i * k + j] * (den as f64)).round() as i64;
-                let r = BigRational::new(BigInt::from(rounded), den_bi.clone());
+                let scaled = (q_f64[i * k + j] * (den as f64)).round();
+                let Some(rounded_bi) = BigInt::from_f64(scaled) else {
+                    non_finite = true;
+                    break;
+                };
+                let r = BigRational::new(rounded_bi, den_bi.clone());
                 q_rat[i][j] = r.clone();
                 q_rat[j][i] = r;
             }
+            if non_finite {
+                break;
+            }
+        }
+        if non_finite {
+            continue;
         }
         // Exact affine residual repair in BigRational so `z^T Q_rat z == target(x)` IDENTICALLY
         for (m, pairs) in groups {
@@ -1069,13 +1120,16 @@ pub fn synthesize_auto_s_procedure_sos(
             .iter()
             .map(|(m, c)| (m.clone(), c * &q_bi))
             .collect();
-        if let Ok(res) = synthesize_s_procedure_sos(
+        if let Ok(mut res) = synthesize_s_procedure_sos(
             model_id,
             &scaled_target,
             &[(constraint_g.clone(), p_bi)],
             tcb_hash,
             max_iters,
         ) {
+            if let Ok(inner_scale) = res.positive_scale.parse::<BigInt>() {
+                res.positive_scale = (inner_scale * &q_bi).to_string();
+            }
             return Ok(res);
         }
     }
@@ -1225,6 +1279,20 @@ mod tests {
         .unwrap();
         assert!(verify_bundle_independent(&sp.bundle).is_ok());
         assert!(sp.lean_source.contains("ineqTerms"));
+    }
+
+    #[test]
+    fn sos_certifies_even_parity_counterexample_x6_minus_3x2_plus_2() {
+        // p(x) = x^6 - 3x^2 + 2 = (x^3 - x)^2 + 2(x^2 - 1)^2 has no x^4 term,
+        // yet requires x^2 in its Gram basis (tests sound facial reduction).
+        let p: PolyInt = vec![
+            (vec![(0, 6)], BigInt::from(1)),
+            (vec![(0, 2)], BigInt::from(-3)),
+            (vec![], BigInt::from(2)),
+        ];
+        let cert = synthesize_global_sos("even_x6_counterexample", &p, "tcb_test", 1500)
+            .expect("x^6 - 3x^2 + 2 IS globally SOS and must be certified");
+        assert!(verify_bundle_independent(&cert.bundle).is_ok());
     }
 
     #[test]

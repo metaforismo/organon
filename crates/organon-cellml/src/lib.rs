@@ -206,10 +206,15 @@ enum MathFrame {
     },
     Bvar {
         var: Option<String>,
+        degree: Option<i64>,
+    },
+    Degree {
+        val: Option<i64>,
     },
     Leaf {
         tag: String,
-        text: String,
+        cn_type: Option<String>,
+        parts: Vec<String>,
     },
 }
 
@@ -218,7 +223,8 @@ enum RawNode {
     Expr(CellmlExpr),
     Diff { var: String, bvar: String },
     Eq { lhs: Box<RawNode>, rhs: CellmlExpr },
-    Bvar(String),
+    Bvar { var: String, degree: Option<i64> },
+    Degree(i64),
 }
 
 fn build_apply_node(op: &str, args: Vec<RawNode>) -> Result<RawNode, CellmlError> {
@@ -246,7 +252,17 @@ fn build_apply_node(op: &str, args: Vec<RawNode>) -> Result<RawNode, CellmlError
             let mut target = None;
             for a in args {
                 match a {
-                    RawNode::Bvar(v) => bvar = v,
+                    RawNode::Bvar { var, degree } => {
+                        if let Some(deg) = degree {
+                            if deg != 1 {
+                                return Err(CellmlError::Xml(format!(
+                                    "Unsupported higher-order ODE derivative degree={}; only first-order ODEs (degree=1) are supported",
+                                    deg
+                                )));
+                            }
+                        }
+                        bvar = var;
+                    }
                     RawNode::Expr(CellmlExpr::Var(v)) => target = Some(v),
                     _ => {}
                 }
@@ -376,9 +392,16 @@ pub fn parse_cellml(xml: &str) -> Result<CellmlModel, CellmlError> {
         if let Some(top) = stack.last_mut() {
             match top {
                 MathFrame::Apply { args, .. } => args.push(node),
-                MathFrame::Bvar { var } => {
-                    if let RawNode::Expr(CellmlExpr::Var(v)) = node {
-                        *var = Some(v);
+                MathFrame::Bvar { var, degree } => match node {
+                    RawNode::Expr(CellmlExpr::Var(v)) => *var = Some(v),
+                    RawNode::Degree(d) => *degree = Some(d),
+                    _ => {}
+                },
+                MathFrame::Degree { val } => {
+                    if let RawNode::Expr(CellmlExpr::Const(_, s)) = node {
+                        if let Ok(d) = s.trim().parse::<i64>() {
+                            *val = Some(d);
+                        }
                     }
                 }
                 MathFrame::Leaf { .. } => {}
@@ -468,10 +491,15 @@ pub fn parse_cellml(xml: &str) -> Result<CellmlModel, CellmlError> {
                             op: None,
                             args: Vec::new(),
                         }),
-                        "bvar" => math_stack.push(MathFrame::Bvar { var: None }),
+                        "bvar" => math_stack.push(MathFrame::Bvar {
+                            var: None,
+                            degree: None,
+                        }),
+                        "degree" => math_stack.push(MathFrame::Degree { val: None }),
                         "ci" | "cn" => math_stack.push(MathFrame::Leaf {
                             tag,
-                            text: String::new(),
+                            cn_type: attr_str(e, "type"),
+                            parts: vec![String::new()],
                         }),
                         _ => {}
                     }
@@ -524,6 +552,10 @@ pub fn parse_cellml(xml: &str) -> Result<CellmlModel, CellmlError> {
                         }
                         _ => {}
                     }
+                } else if tag == "sep" {
+                    if let Some(MathFrame::Leaf { parts, .. }) = math_stack.last_mut() {
+                        parts.push(String::new());
+                    }
                 } else if let Some(MathFrame::Apply { op, .. }) = math_stack.last_mut() {
                     if op.is_none() {
                         *op = Some(tag);
@@ -532,8 +564,14 @@ pub fn parse_cellml(xml: &str) -> Result<CellmlModel, CellmlError> {
             }
             Ok(Event::Text(ref e)) => {
                 if in_math {
-                    if let Some(MathFrame::Leaf { text, .. }) = math_stack.last_mut() {
-                        text.push_str(&e.unescape().unwrap_or_default());
+                    if let Some(MathFrame::Leaf { parts, .. }) = math_stack.last_mut() {
+                        let txt = e.unescape().unwrap_or_default();
+                        if parts.is_empty() {
+                            parts.push(String::new());
+                        }
+                        if let Some(last) = parts.last_mut() {
+                            last.push_str(&txt);
+                        }
                     }
                 }
             }
@@ -548,22 +586,38 @@ pub fn parse_cellml(xml: &str) -> Result<CellmlModel, CellmlError> {
                 } else if tag == "math" {
                     in_math = false;
                     math_stack.clear();
-                } else if matches!(tag.as_str(), "apply" | "bvar" | "ci" | "cn") {
+                } else if matches!(tag.as_str(), "apply" | "bvar" | "degree" | "ci" | "cn") {
                     if let Some(frame) = math_stack.pop() {
                         let node = match frame {
-                            MathFrame::Leaf { tag: lt, text } => {
-                                let trimmed = text.trim().to_string();
+                            MathFrame::Leaf {
+                                tag: lt,
+                                cn_type,
+                                parts,
+                            } => {
                                 if lt == "ci" {
-                                    RawNode::Expr(CellmlExpr::Var(trimmed))
+                                    RawNode::Expr(CellmlExpr::Var(
+                                        parts.join("").trim().to_string(),
+                                    ))
                                 } else {
-                                    let q = parse_decimal_exact(&trimmed)
+                                    let combined = match cn_type.as_deref() {
+                                        Some("e-notation") if parts.len() == 2 => {
+                                            format!("{}e{}", parts[0].trim(), parts[1].trim())
+                                        }
+                                        Some("rational") if parts.len() == 2 => {
+                                            format!("{}/{}", parts[0].trim(), parts[1].trim())
+                                        }
+                                        _ => parts.join("").trim().to_string(),
+                                    };
+                                    let q = parse_decimal_exact(&combined)
                                         .map_err(|err| CellmlError::Numeric(err.to_string()))?;
-                                    RawNode::Expr(CellmlExpr::Const(q, trimmed))
+                                    RawNode::Expr(CellmlExpr::Const(q, combined))
                                 }
                             }
-                            MathFrame::Bvar { var } => {
-                                RawNode::Bvar(var.unwrap_or_else(|| "time".to_string()))
-                            }
+                            MathFrame::Bvar { var, degree } => RawNode::Bvar {
+                                var: var.unwrap_or_else(|| "time".to_string()),
+                                degree,
+                            },
+                            MathFrame::Degree { val } => RawNode::Degree(val.unwrap_or(1)),
                             MathFrame::Apply { op, args } => {
                                 let op_name = op.ok_or_else(|| {
                                     CellmlError::Xml("<apply> missing operator".into())
@@ -616,6 +670,12 @@ fn infer_expr_dim(model: &CellmlModel, expr: &CellmlExpr) -> Result<Option<UnitD
                                 c, d
                             ));
                         }
+                        if c.scale_exp10 != d.scale_exp10 {
+                            return Err(format!(
+                                "SCALE_MISMATCH in addition: 10^{} vs 10^{} ({:?} vs {:?})",
+                                c.scale_exp10, d.scale_exp10, c, d
+                            ));
+                        }
                     } else {
                         common = Some(d);
                     }
@@ -630,6 +690,10 @@ fn infer_expr_dim(model: &CellmlModel, expr: &CellmlExpr) -> Result<Option<UnitD
                 (Some(x), Some(y)) if !x.same_physical_dim(&y) => Err(format!(
                     "Subtraction of incompatible SI dimensions: {:?} vs {:?}",
                     x, y
+                )),
+                (Some(x), Some(y)) if x.scale_exp10 != y.scale_exp10 => Err(format!(
+                    "SCALE_MISMATCH in subtraction: 10^{} vs 10^{} ({:?} vs {:?})",
+                    x.scale_exp10, y.scale_exp10, x, y
                 )),
                 (Some(x), _) | (_, Some(x)) => Ok(Some(x)),
                 (None, None) => Ok(None),
@@ -647,12 +711,20 @@ fn infer_expr_dim(model: &CellmlModel, expr: &CellmlExpr) -> Result<Option<UnitD
             Ok(if any { Some(acc) } else { None })
         }
         CellmlExpr::Div(a, b) => {
-            let da = infer_expr_dim(model, a)?.unwrap_or(UnitDim::DIMENSIONLESS);
-            let db = infer_expr_dim(model, b)?.unwrap_or(UnitDim::DIMENSIONLESS);
-            Ok(Some(da.div(db)))
+            let da = infer_expr_dim(model, a)?;
+            let db = infer_expr_dim(model, b)?;
+            match (da, db) {
+                (None, None) => Ok(None),
+                (x, y) => Ok(Some(
+                    x.unwrap_or(UnitDim::DIMENSIONLESS)
+                        .div(y.unwrap_or(UnitDim::DIMENSIONLESS)),
+                )),
+            }
         }
         CellmlExpr::Pow(a, e) => {
-            Ok(infer_expr_dim(model, a)?.map(|d| d.pow_i8((*e).min(12) as i8)))
+            let exp_i8 = i8::try_from(*e)
+                .map_err(|_| format!("Power exponent {} exceeds i8 range for SI dimension", e))?;
+            Ok(infer_expr_dim(model, a)?.map(|d| d.pow_i8(exp_i8)))
         }
         CellmlExpr::Sin(a) | CellmlExpr::Cos(a) | CellmlExpr::Exp(a) => {
             if let Some(d) = infer_expr_dim(model, a)? {

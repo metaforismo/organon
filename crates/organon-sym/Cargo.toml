@@ -6,6 +6,7 @@ license.workspace = true
 description = "Symbolic differentiation, algebraic simplifier, boundary positivity auditor (irrev + rev), conservative Jacobian, Tarjan SCC + Harary witness, and SI dimensional typechecker."
 
 [dependencies]
+num-traits.workspace = true
 organon-ir = { path = "../organon-ir" }
 serde.workspace = true
 

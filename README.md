@@ -10,7 +10,7 @@
 
 **[Live Client-Side WebAssembly Explorer (889 BioModels + BiGG *E. coli*) &rarr;](https://metaforismo.github.io/organon/)** · **[Pre-compiled Binaries (Linux / macOS ARM64 / Python Wheel) &rarr;](https://github.com/metaforismo/organon/releases)**
 
-Organon splits scientific verification into **fast untrusted search/parsing engines (Rust)** and a **3,632-LOC, zero-dependency Lean 4 Trusted Computing Base (`OrganonKernel`)** paired with an independent `< 1 ms` `.orgnc` exact-arithmetic micro-checker (Rust & 1.5 MB WebAssembly).
+Organon splits scientific verification into **fast untrusted search/parsing engines (Rust)** and a **4,113-LOC, zero-dependency Lean 4 Trusted Computing Base (`OrganonKernel`)** paired with an independent `< 1 ms` `.orgnc` exact-arithmetic micro-checker (Rust & 1.5 MB WebAssembly).
 
 ---
 
@@ -34,20 +34,22 @@ We deliberately separate what is **battle-tested on real published scientific co
   - `iML1515` (1,877 sp, 2,712 rxns, 11 MB XML): **`0.698 s`**, 32 exact laws, 34 `.orgnc` certs.
 
 ### 2. Kernel-Sound Mathematical & Agent Extensions (Research Modules)
-Built on the same zero-dependency Lean 4 TCB (`3,632 LOC`, SHA-256 `992960ee7b93f3b42951178d2e6e47b1249d4ede9f7c680bb5c96dc54a2810f4`):
+Built on the same zero-dependency Lean 4 TCB (`4,113 LOC`, SHA-256 `5d26c0dd96bed393d60a09a4a3d8e9c59d3f9e76f0a8e2cc4f9f309981f78492`):
 - **Universal Ordered-Ring SOS / Positivstellensatz (`OrganonKernel.Poly.SOS` + `organon-sos`)**:
-  - `positivstellensatz_sound_ring` proves polynomial non-negativity over **every `OrderedCommRing R`** — instantiated inside `OrganonKernel` for **`ExactRat` ($\mathbb{Q}^n$, dense in $\mathbb{R}^n$)** and `Int` ($\mathbb{Z}^n$), and satisfied by $\mathbb{R}^n$ externally (NOT limited to integer lattice points).
-  - Automatic Dykstra PSD + exact rational pivoted `LDL^T` + Auto S-Procedure multiplier search (`organon sos`), verified across 10 nonlinear physics systems ([`docs/PHYSICS_BENCHMARK.md`](docs/PHYSICS_BENCHMARK.md)) and 6 robotics/control CBF & ROA benchmarks ([`docs/CONTROL_SAFETY_BENCHMARK.md`](docs/CONTROL_SAFETY_BENCHMARK.md)).
+  - `positivstellensatz_sound_ring` and `positivstellensatz_sound_scaled_ring` prove non-negativity of the **unscaled** target polynomial over **every `OrderedCommRing R`** — instantiated inside `OrganonKernel` for **`ExactRat` ($\mathbb{Q}^n$)** and `Int` ($\mathbb{Z}^n$), and applicable to $\mathbb{R}^n$ whenever an external `OrderedCommRing ℝ` instance is supplied (NOT limited to integer lattice points).
+  - Automatic Dykstra PSD + Gatermann-Parrilo sign-symmetry reduction + exact rational pivoted `LDL^T` + Auto S-Procedure multiplier search (`organon sos`), verified across 10 nonlinear physics systems ([`docs/PHYSICS_BENCHMARK.md`](docs/PHYSICS_BENCHMARK.md)) and 6 robotics/control CBF & ROA benchmarks ([`docs/CONTROL_SAFETY_BENCHMARK.md`](docs/CONTROL_SAFETY_BENCHMARK.md)).
 - **Order-2 Taylor-Picard & Estrin Depth-3 Transcendental ODEs (`PicardNonlinear` + `organon-cellml`)**:
   - Exact rational interval enclosures (Order-1, Order-2 Taylor-Picard cutting Van der Pol wrapping `44.3×`, and Estrin depth-3 `sin`/`cos`/`exp`/`div`), verified on 3 CellML 1.0/1.1 cardiac/neural demos (`hodgkin_huxley_1952`, `fitzhugh_nagumo_1961`, `noble_cardiac_1962`, all Lean 4 `0 sorry` under default `maxRecDepth` & `200k` heartbeats).
-  - *Exact scope:* `OrganonKernel` proves the **discrete rational Taylor-Lagrange / box invariance certificate** (`ExactRat`); the continuous real-analysis Mean-Value lifting (`HasDerivAt`) lives in the isolated [`lean-bridge/`](lean-bridge/OrganonBridge/ContinuousODE.lean) package.
+  - *Exact scope:* `OrganonKernel` proves discrete rational Taylor-Lagrange / box invariance unconditionally for polynomial (`coupledStep_sound`, `coupledStep2_sound`, with `polyVarsBounded`) and rational $P/Q$ (`coupledRatStep_sound`) fields, and proves structural soundness for all 10 `ExprQ` constructors (`evalExprInterval_sound`, `coupledExprStep_sound`) polymorphically over any ordered-field carrier `RealEvalBackend R` (e.g., `R := ℝ` without any rational-codomain obstruction on `sin`/`cos`/`exp`). [`lean-bridge/`](lean-bridge/OrganonBridge/ContinuousODE.lean) is an isolated, uninstantiated order-embedding & `Physlib` dimension skeleton (Mathlib intentionally kept out of CI; continuous real-analysis `HasDerivAt` lifting is not yet instantiated).
 - **Stochastic Concentration & CME (`OrganonKernel.Prob.Concentration`)**:
-  - Exact rational finite-distribution Markov, Chebyshev, Multi-Experiment FWER Union Bound (`FwerUnionBound` `.orgnc` payload), and exact CME sample-path copy-number conservation.
+  - Exact rational finite-distribution Markov and Chebyshev inequalities, Bonferroni FWER budget verification (`fwer_union_bound`, conditioned on subadditivity as a hypothesis, with `FwerUnionBound` `.orgnc` payload), and exact sample-path algebraic copy-number conservation for discrete reaction firing vectors (`cme_stochastic_conservation`).
+- **Thomas Signed-Graph Preconditions & Buckingham Π (`Bio.Thomas`, `LinearCert`)**:
+  - Machine-checked signed-graph topological preconditions (acyclic / balanced signed interaction graphs) and dimensionless-monomial exponent cancellation (`c^T A = 0`).
 - **Autonomous Falsification, CEGIS, OED & RLVR Gate (`organon-falsify`, `organon-cegis`, `organon-oed`, `organon-eval`, `organon-mcp`)**:
-  - QuickXplain MUS blame isolation, 1/2-edge Bio CEGIS (`55%` Top-1 vs `1.61%` random baseline across 20 lesioned BioModels, `3/3` noisy CSV time-series E2E), Minimax OED, and a 4-layer RLVR verification daemon (`organon-daemon`, warm `p50 ≈ 32–38 ms`).
+  - QuickXplain MUS blame isolation, 1/2-edge Bio CEGIS (`55%` Top-1 vs `1.61%` random baseline across 20 lesioned BioModels, `3/3` noisy CSV time-series E2E), Minimax OED, and a 4-layer RLVR verification daemon (`organon-daemon`, pre-elaboration AST gate + proof-aliasing rejection + warm `p50 ≈ 32–38 ms`).
 
 ### 3. Explicit Limitations & Honest Status (No Hype)
-- **Self-Authored Regression Suites:** The `36 / 36` Layer-1 red-team suite, `7 / 7` Layer-2 daemon suite, and `30 / 30` Rattle mutation audit ([`docs/MUTATION_AUDIT_REPORT.md`](docs/MUTATION_AUDIT_REPORT.md)) are **in-repo regression and hardening suites**, not an independent third-party security audit.
+- **Self-Authored Regression Suites:** The `36 / 36` Layer-1 red-team suite, `13 / 13` Layer-2 daemon suite, and `34 / 34` Rattle mutation audit ([`docs/MUTATION_AUDIT_REPORT.md`](docs/MUTATION_AUDIT_REPORT.md)) are **in-repo regression and hardening suites**, not an independent third-party security audit.
 - **`Organon-Bench v1.0` (`200 / 200`):** The reported `200 / 200` score is the **deterministic reference solver sanity check** verifying benchmark solvability and schema integrity — **no frontier LLM evaluation has been published yet**.
 - **AnTT Exporter (`organon export-antt`):** Experimental structural emitter validated for syntax and BLAKE3 binding; upstream round-trip type-checking against Anthropic's `antt` binary is not yet in CI.
 - **EMBL-EBI Curator Confirmation:** The bugs in [`docs/BIOMODELS_ERRATA_DOSSIER.md`](docs/BIOMODELS_ERRATA_DOSSIER.md) are verified directly against the published SBML XML files, pending upstream curator confirmation.
@@ -76,7 +78,7 @@ python3 demos/biomodels/reproduce_biomd109_bug.py
 # 4. Run benchmarks & verification suites
 python3 scripts/run_physics_benchmark.py          # 10 nonlinear physics systems (Lean 4)
 python3 scripts/run_control_safety_benchmark.py   # 6 robotics/control CBF & ROA systems (Lean 4)
-python3 scripts/mutation_audit.py                 # 30/30 Rattle break-to-prove mutation suite
+python3 scripts/mutation_audit.py                 # 34/34 Rattle break-to-prove mutation suite
 ```
 
 ---

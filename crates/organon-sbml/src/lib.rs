@@ -101,6 +101,7 @@ pub fn parse_sbml(xml: &str) -> Result<ScientificModel, SbmlError> {
     let mut in_math = false;
     let mut math_stack: Vec<MathFrame> = Vec::new();
     let mut active_leaf: Option<(String, Option<String>, Vec<String>)> = None;
+    let mut piecewise_depth: usize = 0;
     let mut buf = Vec::new();
 
     loop {
@@ -110,7 +111,14 @@ pub fn parse_sbml(xml: &str) -> Result<ScientificModel, SbmlError> {
                 let tag = String::from_utf8_lossy(e.local_name().as_ref()).to_string();
                 let attrs = read_attrs(e);
                 if in_math {
-                    handle_math_open(&tag, &attrs, &mut math_stack, &mut active_leaf, &mut model);
+                    handle_math_open(
+                        &tag,
+                        &attrs,
+                        &mut math_stack,
+                        &mut active_leaf,
+                        &mut piecewise_depth,
+                        &mut model,
+                    );
                 } else {
                     handle_sbml_open(
                         &tag,
@@ -131,7 +139,14 @@ pub fn parse_sbml(xml: &str) -> Result<ScientificModel, SbmlError> {
                 let tag = String::from_utf8_lossy(e.local_name().as_ref()).to_string();
                 let attrs = read_attrs(e);
                 if in_math {
-                    handle_math_empty(&tag, &mut math_stack, &mut active_leaf);
+                    handle_math_empty(
+                        &tag,
+                        &attrs,
+                        &mut math_stack,
+                        &mut active_leaf,
+                        piecewise_depth,
+                        &mut model,
+                    );
                 } else {
                     handle_sbml_open(
                         &tag,
@@ -149,11 +164,14 @@ pub fn parse_sbml(xml: &str) -> Result<ScientificModel, SbmlError> {
                 }
             }
             Event::Text(ref e) => {
-                if in_math {
+                if in_math && piecewise_depth == 0 {
                     if let Some((_, _, ref mut parts)) = active_leaf {
-                        let txt = e.unescape().unwrap_or_default().trim().to_string();
-                        if !txt.is_empty() {
-                            parts.push(txt);
+                        let txt = e.unescape().unwrap_or_default();
+                        if parts.is_empty() {
+                            parts.push(String::new());
+                        }
+                        if let Some(last) = parts.last_mut() {
+                            last.push_str(&txt);
                         }
                     }
                 }
@@ -161,39 +179,12 @@ pub fn parse_sbml(xml: &str) -> Result<ScientificModel, SbmlError> {
             Event::End(ref e) => {
                 let tag = String::from_utf8_lossy(e.local_name().as_ref()).to_string();
                 if in_math {
-                    match tag.as_str() {
-                        "ci" | "cn" => {
-                            if let Some((leaf_tag, cn_type, parts)) = active_leaf.take() {
-                                finish_leaf(&leaf_tag, cn_type.as_deref(), &parts, &mut math_stack);
-                            }
-                        }
-                        "bvar" => {
-                            if let Some(MathFrame::Bvar(Some(param))) = math_stack.pop() {
-                                if let Some(MathFrame::Lambda { params, .. }) =
-                                    math_stack.last_mut()
-                                {
-                                    params.push(param);
-                                }
-                            }
-                        }
-                        "lambda" => {
-                            if let Some(MathFrame::Lambda { params, body }) = math_stack.pop() {
-                                if let (Some(fn_id), Some(body_expr)) =
-                                    (current_fn_id.clone(), body)
-                                {
-                                    fn_table.insert(
-                                        fn_id.clone(),
-                                        SbmlFunctionDef {
-                                            id: fn_id,
-                                            params,
-                                            body: body_expr,
-                                        },
-                                    );
-                                }
-                            }
-                        }
-                        "piecewise" => {
-                            if matches!(math_stack.last(), Some(MathFrame::Piecewise)) {
+                    if tag == "piecewise" {
+                        if piecewise_depth > 0 {
+                            piecewise_depth -= 1;
+                            if piecewise_depth == 0
+                                && matches!(math_stack.last(), Some(MathFrame::Piecewise))
+                            {
                                 math_stack.pop();
                                 push_raw_expr(
                                     &mut math_stack,
@@ -201,37 +192,87 @@ pub fn parse_sbml(xml: &str) -> Result<ScientificModel, SbmlError> {
                                 );
                             }
                         }
-                        "apply" => {
-                            if let Some(MathFrame::Apply {
-                                op, user_fn, args, ..
-                            }) = math_stack.pop()
-                            {
-                                let built = build_raw_apply(op.as_deref(), user_fn, args);
-                                push_raw_expr(&mut math_stack, built);
+                    } else if piecewise_depth > 0 {
+                        // Ignore inner MathML end tags while inside <piecewise> so </apply>
+                        // NEVER pops the enclosing MathFrame::Piecewise!
+                    } else {
+                        match tag.as_str() {
+                            "ci" | "cn" => {
+                                if let Some((leaf_tag, cn_type, parts)) = active_leaf.take() {
+                                    finish_leaf(
+                                        &leaf_tag,
+                                        cn_type.as_deref(),
+                                        &parts,
+                                        &mut math_stack,
+                                    );
+                                }
                             }
-                        }
-                        "math" => {
-                            in_math = false;
-                            if let Some(MathFrame::Root(mut exprs)) = math_stack.pop() {
-                                if let Some(expr) = exprs.pop() {
-                                    match section {
-                                        Section::KineticLaw => {
-                                            if current_rxn.is_some() {
-                                                let rxn_idx = model.reactions.len();
-                                                raw_kinetic_laws.push((rxn_idx, expr));
-                                            }
+                            "bvar" => {
+                                if matches!(math_stack.last(), Some(MathFrame::Bvar(_))) {
+                                    if let Some(MathFrame::Bvar(Some(param))) = math_stack.pop() {
+                                        if let Some(MathFrame::Lambda { params, .. }) =
+                                            math_stack.last_mut()
+                                        {
+                                            params.push(param);
                                         }
-                                        Section::Rule => {
-                                            if let Some(ridx) = current_rule_idx {
-                                                raw_rules.push((ridx, expr));
-                                            }
-                                        }
-                                        _ => {}
                                     }
                                 }
                             }
+                            "lambda" => {
+                                if matches!(math_stack.last(), Some(MathFrame::Lambda { .. })) {
+                                    if let Some(MathFrame::Lambda { params, body }) =
+                                        math_stack.pop()
+                                    {
+                                        if let (Some(fn_id), Some(body_expr)) =
+                                            (current_fn_id.clone(), body)
+                                        {
+                                            fn_table.insert(
+                                                fn_id.clone(),
+                                                SbmlFunctionDef {
+                                                    id: fn_id,
+                                                    params,
+                                                    body: body_expr,
+                                                },
+                                            );
+                                        }
+                                    }
+                                }
+                            }
+                            "apply" => {
+                                if matches!(math_stack.last(), Some(MathFrame::Apply { .. })) {
+                                    if let Some(MathFrame::Apply {
+                                        op, user_fn, args, ..
+                                    }) = math_stack.pop()
+                                    {
+                                        let built = build_raw_apply(op.as_deref(), user_fn, args);
+                                        push_raw_expr(&mut math_stack, built);
+                                    }
+                                }
+                            }
+                            "math" => {
+                                in_math = false;
+                                piecewise_depth = 0;
+                                if let Some(MathFrame::Root(mut exprs)) = math_stack.pop() {
+                                    if let Some(expr) = exprs.pop() {
+                                        match section {
+                                            Section::KineticLaw => {
+                                                if current_rxn.is_some() {
+                                                    let rxn_idx = model.reactions.len();
+                                                    raw_kinetic_laws.push((rxn_idx, expr));
+                                                }
+                                            }
+                                            Section::Rule => {
+                                                if let Some(ridx) = current_rule_idx {
+                                                    raw_rules.push((ridx, expr));
+                                                }
+                                            }
+                                            _ => {}
+                                        }
+                                    }
+                                }
+                            }
+                            _ => {}
                         }
-                        _ => {}
                     }
                 } else {
                     match tag.as_str() {
@@ -497,13 +538,25 @@ fn handle_math_open(
     attrs: &BTreeMap<String, String>,
     stack: &mut Vec<MathFrame>,
     active_leaf: &mut Option<(String, Option<String>, Vec<String>)>,
+    piecewise_depth: &mut usize,
     model: &mut ScientificModel,
 ) {
+    if tag == "csymbol"
+        && attrs
+            .get("definitionURL")
+            .map(|u| u.contains("delay"))
+            .unwrap_or(false)
+    {
+        model.has_delays = true;
+    }
     if tag == "piecewise" {
-        stack.push(MathFrame::Piecewise);
+        if *piecewise_depth == 0 {
+            stack.push(MathFrame::Piecewise);
+        }
+        *piecewise_depth += 1;
         return;
     }
-    if matches!(stack.last(), Some(MathFrame::Piecewise)) {
+    if *piecewise_depth > 0 {
         return;
     }
     match tag {
@@ -518,36 +571,47 @@ fn handle_math_open(
             expect_head: true,
             args: Vec::new(),
         }),
-        "ci" => *active_leaf = Some(("ci".to_string(), None, Vec::new())),
-        "cn" => *active_leaf = Some(("cn".to_string(), attrs.get("type").cloned(), Vec::new())),
+        "ci" => *active_leaf = Some(("ci".to_string(), None, vec![String::new()])),
+        "cn" => {
+            *active_leaf = Some((
+                "cn".to_string(),
+                attrs.get("type").cloned(),
+                vec![String::new()],
+            ))
+        }
         "csymbol" => {
-            if attrs
-                .get("definitionURL")
-                .map(|u| u.contains("delay"))
-                .unwrap_or(false)
-            {
-                model.has_delays = true;
-            }
             push_raw_expr(
                 stack,
                 RawMathExpr::Core(MathExpr::Unknown("csymbol".to_string())),
             );
         }
-        "piecewise" => stack.push(MathFrame::Piecewise),
         _ => {}
     }
 }
 
 fn handle_math_empty(
     tag: &str,
+    attrs: &BTreeMap<String, String>,
     stack: &mut [MathFrame],
     active_leaf: &mut Option<(String, Option<String>, Vec<String>)>,
+    piecewise_depth: usize,
+    model: &mut ScientificModel,
 ) {
-    if tag == "sep" && active_leaf.is_some() {
-        // `<cn type="e-notation">1.5<sep/>-3</cn>` separates parts naturally in `parts`
+    if tag == "csymbol"
+        && attrs
+            .get("definitionURL")
+            .map(|u| u.contains("delay"))
+            .unwrap_or(false)
+    {
+        model.has_delays = true;
+    }
+    if piecewise_depth > 0 {
         return;
     }
-    if matches!(stack.last(), Some(MathFrame::Piecewise)) {
+    if tag == "sep" {
+        if let Some((_, _, ref mut parts)) = active_leaf {
+            parts.push(String::new());
+        }
         return;
     }
     if let Some(MathFrame::Apply {
@@ -557,7 +621,23 @@ fn handle_math_empty(
         if *expect_head {
             *op = Some(tag.to_string());
             *expect_head = false;
+            return;
         }
+    }
+    // MathML empty constant elements inside expressions (avoid silently dropping `<pi/>` or `<exponentiale/>`!)
+    match tag {
+        "pi" => push_raw_expr(
+            stack,
+            RawMathExpr::Core(MathExpr::Const(std::f64::consts::PI)),
+        ),
+        "exponentiale" => push_raw_expr(
+            stack,
+            RawMathExpr::Core(MathExpr::Const(std::f64::consts::E)),
+        ),
+        "infinity" | "notanumber" | "true" | "false" => {
+            push_raw_expr(stack, RawMathExpr::Core(MathExpr::Unknown(tag.to_string())))
+        }
+        _ => {}
     }
 }
 

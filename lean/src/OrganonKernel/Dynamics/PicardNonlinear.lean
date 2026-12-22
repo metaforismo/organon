@@ -2,7 +2,7 @@
   OrganonKernel.Dynamics.PicardNonlinear
   Zero-oracle multivariate polynomial interval arithmetic + coupled multi-step
   nonlinear ODE Picard-Lindelöf trajectory certification WITH full soundness theorems.
-  Zero Mathlib, exact rational arithmetic only.
+  Zero external dependencies, exact rational arithmetic only.
 -/
 
 import OrganonKernel.ExactRat
@@ -152,6 +152,11 @@ structure CoupledPicardStep where
   h          : ExactRat
   hh         : ExactRat.zero ≤ h
 
+/-- Exact variable-index bounds check for polynomial vector fields:
+    ensures every variable index in `p` satisfies `v < d` (prevents silent OOB zeroing). -/
+def polyVarsBounded (d : Nat) (p : PolyQ) : Bool :=
+  p.all fun (m, _) => m.all fun (v, _) => v < d
+
 /-- Kernel checker for one coupled nonlinear Picard step:
     1. `Y₀[i] + [0, h] · evalPolyInterval(B, f_i) ⊆ B[i]`  (a-priori invariance)
     2. `Y₀[i] + [h, h] · evalPolyInterval(B, f_i) ⊆ Y₁[i]` (tight endpoint enclosure) -/
@@ -159,6 +164,7 @@ def isCoupledStepCert (rhs : List PolyQ) (st : CoupledPicardStep) : Bool :=
   (rhs.length == st.yStart.length) &&
   (rhs.length == st.aprioriBox.length) &&
   (rhs.length == st.yEnd.length) &&
+  (rhs.all (polyVarsBounded rhs.length)) &&
   (List.range rhs.length).all fun i =>
     let fi   := rhs.getD i []
     let fBox := evalPolyInterval (boxAt st.aprioriBox) fi
@@ -186,7 +192,7 @@ theorem coupledStep_sound
     (boxAt st.aprioriBox i).contains (y0i + ExactRat.mul s (evalPolyQ ξ (rhs.getD i []))) ∧
     (boxAt st.yEnd i).contains (y0i + ExactRat.mul st.h (evalPolyQ ξ (rhs.getD i []))) := by
   unfold isCoupledStepCert at hCert
-  rw [Bool.and_eq_true, Bool.and_eq_true, Bool.and_eq_true] at hCert
+  rw [Bool.and_eq_true, Bool.and_eq_true, Bool.and_eq_true, Bool.and_eq_true] at hCert
   have hAll := hCert.2
   rw [List.all_eq_true] at hAll
   have hCoord := hAll i (List.mem_range.mpr hi)
@@ -206,10 +212,10 @@ theorem coupledStep_sound
   · have hMul := mulInterval_contains (pointInterval_contains st.h) hfSound
     exact IntervalQ.subset_contains hEndSub (addInterval_contains hy0 hMul)
 
-/-- Multi-step coupled trajectory checker (`Y₀ → Y₁ → ... → Y_K`) enforcing
+/-- Multi-step coupled trajectory checker (`Y₀ → Y₁ → ... → Y_K`, non-empty) enforcing
     step certification AND exact junction inclusion `st_k.yEnd ⊆ st_{k+1}.yStart`. -/
 def isCoupledTrajectoryCert (rhs : List PolyQ) : List CoupledPicardStep → Bool
-  | [] => true
+  | [] => false
   | [s] => isCoupledStepCert rhs s
   | s1 :: s2 :: rest =>
     isCoupledStepCert rhs s1 &&
@@ -344,6 +350,7 @@ def isCoupledStep2Cert (rhs : List PolyQ) (st : CoupledPicardStep) : Bool :=
   (rhs.length == st.yStart.length) &&
   (rhs.length == st.aprioriBox.length) &&
   (rhs.length == st.yEnd.length) &&
+  (rhs.all (polyVarsBounded rhs.length)) &&
   (List.range rhs.length).all fun i =>
     let fi    := rhs.getD i []
     let fY0   := evalPolyInterval (boxAt st.yStart) fi
@@ -376,7 +383,7 @@ theorem coupledStep2_sound
     (boxAt st.yEnd i).contains
       ((y0 i + ExactRat.mul st.h (evalPolyQ y0 fi)) + ExactRat.mul h2half (evalLieDerivQ rhs ξ fi)) := by
   unfold isCoupledStep2Cert at hCert
-  rw [Bool.and_eq_true, Bool.and_eq_true, Bool.and_eq_true] at hCert
+  rw [Bool.and_eq_true, Bool.and_eq_true, Bool.and_eq_true, Bool.and_eq_true] at hCert
   have hAll := hCert.2
   rw [List.all_eq_true] at hAll
   have hCoord := hAll i (List.mem_range.mpr hi)
@@ -403,9 +410,9 @@ theorem coupledStep2_sound
       (pointInterval_contains (ExactRat.mul (ExactRat.mul st.h st.h) ExactRat.half)) hlB
     exact IntervalQ.subset_contains hEndSub (addInterval_contains h1 h2)
 
-/-- Multi-step Order-2 Taylor-Picard trajectory checker with exact junction inclusion. -/
+/-- Multi-step Order-2 Taylor-Picard trajectory checker (non-empty) with exact junction inclusion. -/
 def isCoupledTrajectory2Cert (rhs : List PolyQ) : List CoupledPicardStep → Bool
-  | [] => true
+  | [] => false
   | [s] => isCoupledStep2Cert rhs s
   | s1 :: s2 :: rest =>
     isCoupledStep2Cert rhs s1 &&
@@ -520,6 +527,7 @@ def isCoupledRatStepCert (rhs : List RatFieldQ) (st : CoupledPicardStep) : Bool 
   (rhs.length == st.yStart.length) &&
   (rhs.length == st.aprioriBox.length) &&
   (rhs.length == st.yEnd.length) &&
+  (rhs.all fun rf => polyVarsBounded rhs.length rf.1 && polyVarsBounded rhs.length rf.2) &&
   (List.range rhs.length).all fun i =>
     match evalRatFieldInterval (boxAt st.aprioriBox) (rhs.getD i ([], [([], ExactRat.one)])) with
     | none => false
@@ -532,41 +540,94 @@ def isCoupledRatStepCert (rhs : List RatFieldQ) (st : CoupledPicardStep) : Bool 
       decide (IntervalQ.subset hull bi) && decide (IntervalQ.subset endB y1i)
 
 /-- Coupled Picard step soundness for rational vector fields `P_i(y) / Q_i(y)`:
-    if `isCoupledRatStepCert rhs st = true`, then for every coordinate `i < d` the denominator
-    interval strictly avoids zero (`0 < Q.lo ∨ Q.hi < 0`) and the exact rational quotient lies
-    in both `st.aprioriBox[i]` across `[0, h]` and `st.yEnd[i]` at `t₀ + h`. -/
+    if `isCoupledRatStepCert rhs st = true`, then for every coordinate `i < d` and every
+    intermediate state `ξ ∈ st.aprioriBox`, the exact denominator `Q_i(ξ)` is strictly nonzero
+    (`0 < Q_i(ξ)` or `Q_i(ξ) < 0`) and the exact rational quotient `P_i(ξ) / Q_i(ξ)` lies in
+    both `st.aprioriBox[i]` across `[0, h]` and `st.yEnd[i]` at `t₀ + h`. -/
 theorem coupledRatStep_sound
     (rhs : List RatFieldQ) (st : CoupledPicardStep)
     (hCert : isCoupledRatStepCert rhs st = true)
     (i : Nat) (hi : i < rhs.length)
-    (y0i s : ExactRat)
+    (y0i s : ExactRat) (ξ : Nat → ExactRat)
     (hy0 : (boxAt st.yStart i).contains y0i)
+    (hξ  : ∀ v, (boxAt st.aprioriBox v).contains (ξ v))
     (hs0 : ExactRat.zero ≤ s) (hsh : s ≤ st.h) :
     let rf := rhs.getD i ([], [([], ExactRat.one)])
-    ∃ fBox, evalRatFieldInterval (boxAt st.aprioriBox) rf = some fBox ∧
-      (∀ d, fBox.contains d →
-        (boxAt st.aprioriBox i).contains (y0i + ExactRat.mul s d) ∧
-        (boxAt st.yEnd i).contains (y0i + ExactRat.mul st.h d)) := by
+    let numVal := evalPolyQ ξ rf.1
+    let denVal := evalPolyQ ξ rf.2
+    (∃ (hPos : ExactRat.zero < denVal),
+      let d := ExactRat.mul numVal (ExactRat.invPos denVal hPos)
+      (boxAt st.aprioriBox i).contains (y0i + ExactRat.mul s d) ∧
+      (boxAt st.yEnd i).contains (y0i + ExactRat.mul st.h d)) ∨
+    (∃ (hNeg : denVal < ExactRat.zero),
+      let d := ExactRat.mul numVal (ExactRat.invNeg denVal hNeg)
+      (boxAt st.aprioriBox i).contains (y0i + ExactRat.mul s d) ∧
+      (boxAt st.yEnd i).contains (y0i + ExactRat.mul st.h d)) := by
   unfold isCoupledRatStepCert at hCert
-  rw [Bool.and_eq_true, Bool.and_eq_true, Bool.and_eq_true] at hCert
+  rw [Bool.and_eq_true, Bool.and_eq_true, Bool.and_eq_true, Bool.and_eq_true] at hCert
   have hAll := hCert.2
   rw [List.all_eq_true] at hAll
   have hCoord := hAll i (List.mem_range.mpr hi)
-  cases hEv : evalRatFieldInterval (boxAt st.aprioriBox) (rhs.getD i ([], [([], ExactRat.one)])) with
+  let rf := rhs.getD i ([], [([], ExactRat.one)])
+  let pBox := evalPolyInterval (boxAt st.aprioriBox) rf.1
+  let qBox := evalPolyInterval (boxAt st.aprioriBox) rf.2
+  have hpSound : pBox.contains (evalPolyQ ξ rf.1) :=
+    evalPolyInterval_sound (boxAt st.aprioriBox) ξ hξ rf.1
+  have hqSound : qBox.contains (evalPolyQ ξ rf.2) :=
+    evalPolyInterval_sound (boxAt st.aprioriBox) ξ hξ rf.2
+  cases hEv : evalRatFieldInterval (boxAt st.aprioriBox) rf with
   | none =>
+    change (match evalRatFieldInterval (boxAt st.aprioriBox) rf with
+      | none => false
+      | some fBox => _) = true at hCoord
     rw [hEv] at hCoord
     cases hCoord
   | some fBox =>
+    change (match evalRatFieldInterval (boxAt st.aprioriBox) rf with
+      | none => false
+      | some fBox => _) = true at hCoord
     rw [hEv] at hCoord
     dsimp only at hCoord
     rw [Bool.and_eq_true] at hCoord
-    refine ⟨fBox, hEv, fun d hd => ?_⟩
     have hHullSub := of_decide_eq_true hCoord.1
     have hEndSub := of_decide_eq_true hCoord.2
-    constructor
-    · exact IntervalQ.subset_contains hHullSub (addInterval_contains hy0 (stepHull_contains st.hh hs0 hsh hd))
-    · exact IntervalQ.subset_contains hEndSub
-        (addInterval_contains hy0 (mulInterval_contains (pointInterval_contains st.h) hd))
+    unfold evalRatFieldInterval divInterval at hEv
+    cases hInv : invInterval qBox with
+    | none =>
+      change (invInterval qBox).map (mulInterval pBox) = some fBox at hEv
+      rw [hInv] at hEv; cases hEv
+    | some invB =>
+      change (invInterval qBox).map (mulInterval pBox) = some fBox at hEv
+      rw [hInv] at hEv
+      dsimp only [Option.map] at hEv
+      injection hEv with hEv
+      subst hEv
+      by_cases hQPos : ExactRat.zero < qBox.lo
+      · rcases invInterval_pos_sound hQPos hqSound with ⟨I, hIeq, hIcont⟩
+        rw [hInv] at hIeq
+        injection hIeq with hEqI
+        subst hEqI
+        left
+        refine ⟨ExactRat.lt_of_lt_of_le hQPos hqSound.1, ?_, ?_⟩
+        · have hd := mulInterval_contains hpSound hIcont
+          exact IntervalQ.subset_contains hHullSub (addInterval_contains hy0 (stepHull_contains st.hh hs0 hsh hd))
+        · have hd := mulInterval_contains hpSound hIcont
+          exact IntervalQ.subset_contains hEndSub
+            (addInterval_contains hy0 (mulInterval_contains (pointInterval_contains st.h) hd))
+      · by_cases hQNeg : qBox.hi < ExactRat.zero
+        · rcases invInterval_neg_sound hQNeg hqSound with ⟨I, hIeq, hIcont⟩
+          rw [hInv] at hIeq
+          injection hIeq with hEqI
+          subst hEqI
+          right
+          refine ⟨ExactRat.lt_of_le_of_lt hqSound.2 hQNeg, ?_, ?_⟩
+          · have hd := mulInterval_contains hpSound hIcont
+            exact IntervalQ.subset_contains hHullSub (addInterval_contains hy0 (stepHull_contains st.hh hs0 hsh hd))
+          · have hd := mulInterval_contains hpSound hIcont
+            exact IntervalQ.subset_contains hEndSub
+              (addInterval_contains hy0 (mulInterval_contains (pointInterval_contains st.h) hd))
+        · unfold invInterval at hInv
+          simp [hQPos, hQNeg] at hInv
 
 /-- Expand an interval symmetrically by a nonnegative exact rational remainder `r ≥ 0`. -/
 def expandInterval (I : IntervalQ) (r : ExactRat) (hr : ExactRat.zero ≤ r) : IntervalQ :=
@@ -705,40 +766,54 @@ def cosTaylor8 (I : IntervalQ) : IntervalQ :=
     ExactRat.zero_le_mul (zero_le_powRat (zero_le_absMaxInterval I) 10) (by decide)
   clampUnitInterval (expandInterval polyIv rem hRem)
 
-/-- Integer ceiling upper bound `3^k ≥ e^{I.hi}` for nonnegative `I.hi`, or `1` when `I.hi ≤ 0`. -/
-def expUpperBound (hi : ExactRat) : ExactRat :=
-  if hi ≤ ExactRat.zero then ExactRat.one
+/-- Maximum certified integer ceiling exponent for `expUpperBound` (matches Rust `MAX_EXP_K = 64` bit-for-bit). -/
+def maxExpUpperBoundK : Nat := 64
+
+/-- Integer ceiling upper bound `3^k ≥ e^{I.hi}` for nonnegative `I.hi`, or `1` when `I.hi ≤ 0`.
+    Returns `none` when `k > 64` so neither Lean nor Rust can ever silently under-enclose `exp(x)`. -/
+def expUpperBoundOpt (hi : ExactRat) : Option ExactRat :=
+  if hi ≤ ExactRat.zero then some ExactRat.one
   else
     let k : Nat := (hi.num.toNat / hi.den) + 1
-    powRat (ExactRat.ofInt 3) k
+    if k ≤ maxExpUpperBoundK then some (powRat (ExactRat.ofInt 3) k)
+    else none
 
-theorem zero_le_expUpperBound (hi : ExactRat) : ExactRat.zero ≤ expUpperBound hi := by
-  unfold expUpperBound
-  by_cases h : hi ≤ ExactRat.zero
-  · simp [h]; decide
-  · simp only [h, ↓reduceIte]
-    exact zero_le_powRat (by decide) _
+theorem zero_le_expUpperBoundOpt {hi u : ExactRat} (h : expUpperBoundOpt hi = some u) :
+    ExactRat.zero ≤ u := by
+  unfold expUpperBoundOpt at h
+  by_cases hle : hi ≤ ExactRat.zero
+  · simp [hle] at h
+    subst h; decide
+  · simp only [hle, ↓reduceIte] at h
+    by_cases hk : (hi.num.toNat / hi.den) + 1 ≤ maxExpUpperBoundK
+    · simp only [hk, ↓reduceIte, Option.some.injEq] at h
+      subst h
+      exact zero_le_powRat (by decide) _
+    · simp [hk] at h
 
 /-- Degree-6 Taylor polynomial for `exp(x)` in depth-3 Estrin form
     `(1 + x + x²/2) + x³ · (1/6 + x/24 + x²/120 + x³/720)`
-    with Lagrange remainder `expUpperBound(I.hi) · |x|⁷ / 5040`. -/
-def expTaylor6 (I : IntervalQ) : IntervalQ :=
-  let u := mulInterval I I
-  let u3 := mulInterval I u
-  let loPart := addInterval (addInterval (pointInterval ExactRat.one) I)
-    (scaleIntervalPos ⟨1, 2, by decide⟩ (by decide) u)
-  let hiPart := addInterval
-    (addInterval (pointInterval ⟨1, 6, by decide⟩) (scaleIntervalPos ⟨1, 24, by decide⟩ (by decide) I))
-    (addInterval (scaleIntervalPos ⟨1, 120, by decide⟩ (by decide) u)
-      (scaleIntervalPos ⟨1, 720, by decide⟩ (by decide) u3))
-  let polyIv := addInterval loPart (mulInterval u3 hiPart)
-  let m := absMaxInterval I
-  let uB := expUpperBound I.hi
-  let rem := ExactRat.mul uB (ExactRat.mul (powRat m 7) ⟨1, 5040, by decide⟩)
-  let hRem : ExactRat.zero ≤ rem :=
-    ExactRat.zero_le_mul (zero_le_expUpperBound I.hi)
-      (ExactRat.zero_le_mul (zero_le_powRat (zero_le_absMaxInterval I) 7) (by decide))
-  expandInterval polyIv rem hRem
+    with Lagrange remainder `expUpperBoundOpt(I.hi) · |x|⁷ / 5040`.
+    Returns `none` if `I.hi` exceeds the certified domain `k ≤ 64`. -/
+def expTaylor6 (I : IntervalQ) : Option IntervalQ :=
+  match hU : expUpperBoundOpt I.hi with
+  | none => none
+  | some uB =>
+    let u := mulInterval I I
+    let u3 := mulInterval I u
+    let loPart := addInterval (addInterval (pointInterval ExactRat.one) I)
+      (scaleIntervalPos ⟨1, 2, by decide⟩ (by decide) u)
+    let hiPart := addInterval
+      (addInterval (pointInterval ⟨1, 6, by decide⟩) (scaleIntervalPos ⟨1, 24, by decide⟩ (by decide) I))
+      (addInterval (scaleIntervalPos ⟨1, 120, by decide⟩ (by decide) u)
+        (scaleIntervalPos ⟨1, 720, by decide⟩ (by decide) u3))
+    let polyIv := addInterval loPart (mulInterval u3 hiPart)
+    let m := absMaxInterval I
+    let rem := ExactRat.mul uB (ExactRat.mul (powRat m 7) ⟨1, 5040, by decide⟩)
+    let hRem : ExactRat.zero ≤ rem :=
+      ExactRat.zero_le_mul (zero_le_expUpperBoundOpt hU)
+        (ExactRat.zero_le_mul (zero_le_powRat (zero_le_absMaxInterval I) 7) (by decide))
+    some (expandInterval polyIv rem hRem)
 
 /-- General nonlinear vector-field expression AST supporting polynomials, rational functions,
     and transcendental `sin`, `cos`, `exp` (Kuramoto, nonlinear pendulum, Hodgkin-Huxley, Hill kinetics). -/
@@ -789,14 +864,241 @@ def evalExprInterval (box : Nat → IntervalQ) : ExprQ → Option IntervalQ
     | none => none
   | .exp a    =>
     match evalExprInterval box a with
-    | some ia => some (expTaylor6 ia)
+    | some ia => expTaylor6 ia
     | none => none
+
+/-- Exact variable-index bounds check: ensures every variable index in `e` satisfies `v < d`
+    (prevents silent zero-substitution on out-of-bounds variable indices). -/
+def exprVarsBounded (d : Nat) : ExprQ → Bool
+  | .const _ => true
+  | .var v => v < d
+  | .add a b | .sub a b | .mul a b | .div a b => exprVarsBounded d a && exprVarsBounded d b
+  | .pow a _ | .sin a | .cos a | .exp a => exprVarsBounded d a
+
+/-- Universe-polymorphic ordered-field & transcendental real-analysis backend `RealEvalBackend R`.
+    Parameterized over an arbitrary continuum carrier `R : Type u` (e.g. `ℝ` in `lean-bridge`) so
+    transcendental values `sin(x), cos(x), exp(x) : R` are NOT constrained to `ExactRat` (resolving
+    the Lindemann-Weierstrass obstruction for real `sin`/`cos`/`exp`). -/
+structure RealEvalBackend (R : Type u) where
+  embedQ   : ExactRat → R
+  le       : R → R → Prop
+  add      : R → R → R
+  sub      : R → R → R
+  mul      : R → R → R
+  inv      : R → R
+  sinFn    : R → R
+  cosFn    : R → R
+  expFn    : R → R
+  le_refl  : ∀ x, le x x
+  le_trans : ∀ {x y z}, le x y → le y z → le x z
+  embedQ_mono : ∀ {a b : ExactRat}, a ≤ b → le (embedQ a) (embedQ b)
+  add_bounds : ∀ {A B : IntervalQ} {x y : R},
+    le (embedQ A.lo) x → le x (embedQ A.hi) →
+    le (embedQ B.lo) y → le y (embedQ B.hi) →
+    le (embedQ (addInterval A B).lo) (add x y) ∧ le (add x y) (embedQ (addInterval A B).hi)
+  sub_bounds : ∀ {A B : IntervalQ} {x y : R},
+    le (embedQ A.lo) x → le x (embedQ A.hi) →
+    le (embedQ B.lo) y → le y (embedQ B.hi) →
+    le (embedQ (subInterval A B).lo) (sub x y) ∧ le (sub x y) (embedQ (subInterval A B).hi)
+  mul_bounds : ∀ {A B : IntervalQ} {x y : R},
+    le (embedQ A.lo) x → le x (embedQ A.hi) →
+    le (embedQ B.lo) y → le y (embedQ B.hi) →
+    le (embedQ (mulInterval A B).lo) (mul x y) ∧ le (mul x y) (embedQ (mulInterval A B).hi)
+  inv_pos_bounds : ∀ {B : IntervalQ} {y : R} (hPos : ExactRat.zero < B.lo),
+    le (embedQ B.lo) y → le y (embedQ B.hi) →
+    le (embedQ (ExactRat.invPos B.hi (ExactRat.lt_of_lt_of_le hPos B.valid))) (inv y) ∧
+    le (inv y) (embedQ (ExactRat.invPos B.lo hPos))
+  inv_neg_bounds : ∀ {B : IntervalQ} {y : R} (hNeg : B.hi < ExactRat.zero),
+    le (embedQ B.lo) y → le y (embedQ B.hi) →
+    le (embedQ (ExactRat.invNeg B.hi hNeg)) (inv y) ∧
+    le (inv y) (embedQ (ExactRat.invNeg B.lo (ExactRat.lt_of_le_of_lt B.valid hNeg)))
+  sin_bounds : ∀ {I : IntervalQ} {x : R},
+    le (embedQ I.lo) x → le x (embedQ I.hi) →
+    le (embedQ (sinTaylor7 I).lo) (sinFn x) ∧ le (sinFn x) (embedQ (sinTaylor7 I).hi)
+  cos_bounds : ∀ {I : IntervalQ} {x : R},
+    le (embedQ I.lo) x → le x (embedQ I.hi) →
+    le (embedQ (cosTaylor8 I).lo) (cosFn x) ∧ le (cosFn x) (embedQ (cosTaylor8 I).hi)
+  exp_bounds : ∀ {I J : IntervalQ} {x : R},
+    le (embedQ I.lo) x → le x (embedQ I.hi) → expTaylor6 I = some J →
+    le (embedQ J.lo) (expFn x) ∧ le (expFn x) (embedQ J.hi)
+
+/-- Containment of a real-valued point `x : R` inside an exact rational `IntervalQ`. -/
+def inBoxR {R : Type u} (B : RealEvalBackend R) (I : IntervalQ) (x : R) : Prop :=
+  B.le (B.embedQ I.lo) x ∧ B.le x (B.embedQ I.hi)
+
+theorem inBoxR_subset {R : Type u} (B : RealEvalBackend R)
+    {I J : IntervalQ} (hSub : IntervalQ.subset I J) {x : R} (hx : inBoxR B I x) :
+    inBoxR B J x :=
+  ⟨B.le_trans (B.embedQ_mono hSub.1) hx.1, B.le_trans hx.2 (B.embedQ_mono hSub.2)⟩
+
+def powRBackend {R : Type u} (B : RealEvalBackend R) (x : R) : Nat → R
+  | 0 => B.embedQ ExactRat.one
+  | n + 1 => B.mul x (powRBackend B x n)
+
+theorem powInterval_inBoxR {R : Type u} (B : RealEvalBackend R)
+    {A : IntervalQ} {x : R} (hA : inBoxR B A x) :
+    ∀ n : Nat, inBoxR B (powInterval A n) (powRBackend B x n)
+  | 0 => ⟨B.le_refl _, B.le_refl _⟩
+  | n + 1 => B.mul_bounds hA.1 hA.2 (powInterval_inBoxR B hA n).1 (powInterval_inBoxR B hA n).2
+
+/-- Exact real-valued evaluation of an `ExprQ` AST over any `RealEvalBackend R`
+    (succeeds with `some v` whenever no subexpression divides by zero). -/
+def evalExprR {R : Type u} (B : RealEvalBackend R) (env : Nat → R) : ExprQ → R
+  | .const q => B.embedQ q
+  | .var v   => env v
+  | .add a b => B.add (evalExprR B env a) (evalExprR B env b)
+  | .sub a b => B.sub (evalExprR B env a) (evalExprR B env b)
+  | .mul a b => B.mul (evalExprR B env a) (evalExprR B env b)
+  | .pow a n => powRBackend B (evalExprR B env a) n
+  | .div a b => B.mul (evalExprR B env a) (B.inv (evalExprR B env b))
+  | .sin a   => B.sinFn (evalExprR B env a)
+  | .cos a   => B.cosFn (evalExprR B env a)
+  | .exp a   => B.expFn (evalExprR B env a)
+
+/-- Structural Soundness Theorem for `evalExprInterval` over ANY `RealEvalBackend R` (including `ℝ`):
+    Whenever `evalExprInterval box e = some I` and `env ∈ box`, every denominator inside `e` is
+    strictly separated from `0` and the exact value `evalExprR B env e : R` lies inside `I`. -/
+theorem evalExprInterval_sound {R : Type u} (B : RealEvalBackend R)
+    (box : Nat → IntervalQ) (env : Nat → R)
+    (hEnv : ∀ v, inBoxR B (box v) (env v)) (e : ExprQ) :
+    ∀ I, evalExprInterval box e = some I →
+      inBoxR B I (evalExprR B env e) := by
+  induction e with
+  | const q =>
+    intro I hI
+    simp only [evalExprInterval, Option.some.injEq] at hI
+    subst hI
+    exact ⟨B.le_refl _, B.le_refl _⟩
+  | var v =>
+    intro I hI
+    simp only [evalExprInterval, Option.some.injEq] at hI
+    subst hI
+    exact hEnv v
+  | add a b iha ihb =>
+    intro I hI
+    simp only [evalExprInterval] at hI
+    cases ha : evalExprInterval box a with
+    | none => simp [ha] at hI
+    | some ia =>
+      cases hb : evalExprInterval box b with
+      | none => simp [ha, hb] at hI
+      | some ib =>
+        simp only [ha, hb, Option.some.injEq] at hI
+        subst hI
+        have hca := iha ia ha
+        have hcb := ihb ib hb
+        exact B.add_bounds hca.1 hca.2 hcb.1 hcb.2
+  | sub a b iha ihb =>
+    intro I hI
+    simp only [evalExprInterval] at hI
+    cases ha : evalExprInterval box a with
+    | none => simp [ha] at hI
+    | some ia =>
+      cases hb : evalExprInterval box b with
+      | none => simp [ha, hb] at hI
+      | some ib =>
+        simp only [ha, hb, Option.some.injEq] at hI
+        subst hI
+        have hca := iha ia ha
+        have hcb := ihb ib hb
+        exact B.sub_bounds hca.1 hca.2 hcb.1 hcb.2
+  | mul a b iha ihb =>
+    intro I hI
+    simp only [evalExprInterval] at hI
+    cases ha : evalExprInterval box a with
+    | none => simp [ha] at hI
+    | some ia =>
+      cases hb : evalExprInterval box b with
+      | none => simp [ha, hb] at hI
+      | some ib =>
+        simp only [ha, hb, Option.some.injEq] at hI
+        subst hI
+        have hca := iha ia ha
+        have hcb := ihb ib hb
+        exact B.mul_bounds hca.1 hca.2 hcb.1 hcb.2
+  | pow a n iha =>
+    intro I hI
+    simp only [evalExprInterval] at hI
+    cases ha : evalExprInterval box a with
+    | none => simp [ha] at hI
+    | some ia =>
+      simp only [ha, Option.some.injEq] at hI
+      subst hI
+      exact powInterval_inBoxR B (iha ia ha) n
+  | div a b iha ihb =>
+    intro I hI
+    simp only [evalExprInterval] at hI
+    cases ha : evalExprInterval box a with
+    | none => simp [ha] at hI
+    | some ia =>
+      cases hb : evalExprInterval box b with
+      | none => simp [ha, hb] at hI
+      | some ib =>
+        simp only [ha, hb] at hI
+        have hca := iha ia ha
+        have hcb := ihb ib hb
+        unfold divInterval at hI
+        cases hInv : invInterval ib with
+        | none => rw [hInv] at hI; cases hI
+        | some invB =>
+          rw [hInv] at hI
+          dsimp only [Option.map] at hI
+          injection hI with hI
+          subst hI
+          by_cases hPos : ExactRat.zero < ib.lo
+          · have hEqInv : invB = ⟨ExactRat.invPos ib.hi (ExactRat.lt_of_lt_of_le hPos ib.valid),
+                ExactRat.invPos ib.lo hPos,
+                ExactRat.invPos_antitone hPos (ExactRat.lt_of_lt_of_le hPos ib.valid) ib.valid⟩ := by
+              unfold invInterval at hInv; simp [hPos] at hInv; exact hInv.symm
+            subst hEqInv
+            have hInvC := B.inv_pos_bounds hPos hcb.1 hcb.2
+            exact B.mul_bounds hca.1 hca.2 hInvC.1 hInvC.2
+          · by_cases hNeg : ib.hi < ExactRat.zero
+            · have hEqInv : invB = ⟨ExactRat.invNeg ib.hi hNeg,
+                  ExactRat.invNeg ib.lo (ExactRat.lt_of_le_of_lt ib.valid hNeg),
+                  ExactRat.invNeg_antitone (ExactRat.lt_of_le_of_lt ib.valid hNeg) hNeg ib.valid⟩ := by
+                unfold invInterval at hInv; simp [hPos, hNeg] at hInv; exact hInv.symm
+              subst hEqInv
+              have hInvC := B.inv_neg_bounds hNeg hcb.1 hcb.2
+              exact B.mul_bounds hca.1 hca.2 hInvC.1 hInvC.2
+            · unfold invInterval at hInv; simp [hPos, hNeg] at hInv
+  | sin a iha =>
+    intro I hI
+    simp only [evalExprInterval] at hI
+    cases ha : evalExprInterval box a with
+    | none => simp [ha] at hI
+    | some ia =>
+      simp only [ha, Option.some.injEq] at hI
+      subst hI
+      have hca := iha ia ha
+      exact B.sin_bounds hca.1 hca.2
+  | cos a iha =>
+    intro I hI
+    simp only [evalExprInterval] at hI
+    cases ha : evalExprInterval box a with
+    | none => simp [ha] at hI
+    | some ia =>
+      simp only [ha, Option.some.injEq] at hI
+      subst hI
+      have hca := iha ia ha
+      exact B.cos_bounds hca.1 hca.2
+  | exp a iha =>
+    intro I hI
+    change (match evalExprInterval box a with | some ia => expTaylor6 ia | none => none) = some I at hI
+    cases ha : evalExprInterval box a with
+    | none => rw [ha] at hI; cases hI
+    | some ia =>
+      rw [ha] at hI
+      dsimp only at hI
+      have hca := iha ia ha
+      exact B.exp_bounds hca.1 hca.2 hI
 
 /-- Coupled Picard step checker for general nonlinear (`div`/`sin`/`cos`/`exp`) ODEs. -/
 def isCoupledExprStepCert (rhs : List ExprQ) (st : CoupledPicardStep) : Bool :=
   (rhs.length == st.yStart.length) &&
   (rhs.length == st.aprioriBox.length) &&
   (rhs.length == st.yEnd.length) &&
+  (rhs.all (exprVarsBounded rhs.length)) &&
   (List.range rhs.length).all fun i =>
     match evalExprInterval (boxAt st.aprioriBox) (rhs.getD i (.const ExactRat.zero)) with
     | none => false
@@ -808,9 +1110,90 @@ def isCoupledExprStepCert (rhs : List ExprQ) (st : CoupledPicardStep) : Bool :=
       let endB := addInterval y0i (mulInterval (pointInterval st.h) fBox)
       decide (IntervalQ.subset hull bi) && decide (IntervalQ.subset endB y1i)
 
-/-- Multi-step trajectory checker for general nonlinear (`div`/`sin`/`cos`/`exp`) ODEs. -/
+private theorem zero_mul_le (x : ExactRat) : ExactRat.zero ≤ ExactRat.mul ExactRat.zero x := by
+  change (0 : Int) * ((1 * x.den : Nat) : Int) ≤ (0 * x.num) * (1 : Nat)
+  simp
+
+private theorem mul_zero_le_zero (x : ExactRat) : ExactRat.mul ExactRat.zero x ≤ ExactRat.zero := by
+  change (0 * x.num) * (1 : Nat) ≤ (0 : Int) * ((1 * x.den : Nat) : Int)
+  simp
+
+private theorem le_min4 {x a b c d : ExactRat}
+    (ha : x ≤ a) (hb : x ≤ b) (hc : x ≤ c) (hd : x ≤ d) : x ≤ min4 a b c d := by
+  unfold min4 ExactRat.min
+  split
+  · split
+    · split <;> assumption
+    · split <;> assumption
+  · split
+    · split <;> assumption
+    · split <;> assumption
+
+private theorem max4_le {a b c d x : ExactRat}
+    (ha : a ≤ x) (hb : b ≤ x) (hc : c ≤ x) (hd : d ≤ x) : max4 a b c d ≤ x := by
+  unfold max4 ExactRat.max
+  split
+  · split
+    · split <;> assumption
+    · split <;> assumption
+  · split
+    · split <;> assumption
+    · split <;> assumption
+
+theorem mulInterval_zero_h_subset_stepHull (h : ExactRat) (hh : ExactRat.zero ≤ h) (F : IntervalQ) :
+    IntervalQ.subset (mulInterval ⟨ExactRat.zero, h, hh⟩ F) (stepHull h hh F) := by
+  have hLoHi : ExactRat.mul h F.lo ≤ ExactRat.mul h F.hi :=
+    ExactRat.mul_le_mul_of_nonneg_left hh F.valid
+  constructor
+  · exact le_min4
+      (ExactRat.le_trans (ExactRat.min_le_left _ _) (zero_mul_le F.lo))
+      (ExactRat.le_trans (ExactRat.min_le_left _ _) (zero_mul_le F.hi))
+      (ExactRat.min_le_right _ _)
+      (ExactRat.le_trans (ExactRat.min_le_right _ _) hLoHi)
+  · exact max4_le
+      (ExactRat.le_trans (mul_zero_le_zero F.lo) (ExactRat.left_le_max _ _))
+      (ExactRat.le_trans (mul_zero_le_zero F.hi) (ExactRat.left_le_max _ _))
+      (ExactRat.le_trans hLoHi (ExactRat.right_le_max _ _))
+      (ExactRat.right_le_max _ _)
+
+/-- Soundness Theorem for `isCoupledExprStepCert` over ANY `RealEvalBackend R` (including `ℝ`):
+    For every coordinate `i < d`, every `y0i ∈ yStart[i]`, every `ξ ∈ aprioriBox`, and every
+    `s ∈ [0, h]`, `y0i + s·rhs[i](ξ) ∈ aprioriBox[i]` and `y0i + h·rhs[i](ξ) ∈ yEnd[i]`. -/
+theorem coupledExprStep_sound {R : Type u} (B : RealEvalBackend R)
+    (rhs : List ExprQ) (st : CoupledPicardStep)
+    (hCert : isCoupledExprStepCert rhs st = true)
+    (i : Nat) (hi : i < rhs.length)
+    (y0i s : R) (ξ : Nat → R)
+    (hy0 : inBoxR B (boxAt st.yStart i) y0i)
+    (hξ  : ∀ v, inBoxR B (boxAt st.aprioriBox v) (ξ v))
+    (hs0 : B.le (B.embedQ ExactRat.zero) s) (hsh : B.le s (B.embedQ st.h)) :
+    let d := evalExprR B ξ (rhs.getD i (.const ExactRat.zero))
+    inBoxR B (boxAt st.aprioriBox i) (B.add y0i (B.mul s d)) ∧
+    inBoxR B (boxAt st.yEnd i) (B.add y0i (B.mul (B.embedQ st.h) d)) := by
+  unfold isCoupledExprStepCert at hCert
+  rw [Bool.and_eq_true, Bool.and_eq_true, Bool.and_eq_true, Bool.and_eq_true] at hCert
+  have hAll := hCert.2
+  rw [List.all_eq_true] at hAll
+  have hCoord := hAll i (List.mem_range.mpr hi)
+  cases hEv : evalExprInterval (boxAt st.aprioriBox) (rhs.getD i (.const ExactRat.zero)) with
+  | none => rw [hEv] at hCoord; cases hCoord
+  | some fBox =>
+    rw [hEv] at hCoord
+    dsimp only at hCoord
+    rw [Bool.and_eq_true] at hCoord
+    have hdCont := evalExprInterval_sound B (boxAt st.aprioriBox) ξ hξ
+      (rhs.getD i (.const ExactRat.zero)) fBox hEv
+    constructor
+    · have hMulRaw := B.mul_bounds (A := ⟨ExactRat.zero, st.h, st.hh⟩) (B := fBox) hs0 hsh hdCont.1 hdCont.2
+      have hMulS := inBoxR_subset B (mulInterval_zero_h_subset_stepHull st.h st.hh fBox) hMulRaw
+      exact inBoxR_subset B (of_decide_eq_true hCoord.1) (B.add_bounds hy0.1 hy0.2 hMulS.1 hMulS.2)
+    · have hMulH := B.mul_bounds (A := pointInterval st.h) (B := fBox)
+        (B.le_refl _) (B.le_refl _) hdCont.1 hdCont.2
+      exact inBoxR_subset B (of_decide_eq_true hCoord.2) (B.add_bounds hy0.1 hy0.2 hMulH.1 hMulH.2)
+
+/-- Multi-step trajectory checker (non-empty) for general nonlinear (`div`/`sin`/`cos`/`exp`) ODEs. -/
 def isCoupledExprTrajectoryCert (rhs : List ExprQ) : List CoupledPicardStep → Bool
-  | [] => true
+  | [] => false
   | [s] => isCoupledExprStepCert rhs s
   | s1 :: s2 :: rest =>
     isCoupledExprStepCert rhs s1 &&
@@ -818,6 +1201,38 @@ def isCoupledExprTrajectoryCert (rhs : List ExprQ) : List CoupledPicardStep → 
     ((List.range s1.yEnd.length).all fun i =>
       decide (IntervalQ.subset (boxAt s1.yEnd i) (boxAt s2.yStart i))) &&
     isCoupledExprTrajectoryCert rhs (s2 :: rest)
+
+theorem coupledExprTrajectory_all_steps_sound
+    (rhs : List ExprQ) (steps : List CoupledPicardStep)
+    (hCert : isCoupledExprTrajectoryCert rhs steps = true) :
+    ∀ s ∈ steps, isCoupledExprStepCert rhs s = true := by
+  induction steps with
+  | nil => intro _ h; cases h
+  | cons s1 rest ih =>
+    cases rest with
+    | nil =>
+      intro s hs
+      simp only [List.mem_singleton] at hs
+      subst hs
+      exact hCert
+    | cons s2 tail =>
+      unfold isCoupledExprTrajectoryCert at hCert
+      rw [Bool.and_eq_true, Bool.and_eq_true, Bool.and_eq_true] at hCert
+      intro s hs
+      rcases List.mem_cons.mp hs with rfl | hTail
+      · exact hCert.1.1.1
+      · exact ih hCert.2 s hTail
+
+theorem coupledExprTrajectory_junction_sound
+    (rhs : List ExprQ) (s1 s2 : CoupledPicardStep) (tail : List CoupledPicardStep)
+    (hCert : isCoupledExprTrajectoryCert rhs (s1 :: s2 :: tail) = true)
+    (i : Nat) (hi : i < s1.yEnd.length) :
+    IntervalQ.subset (boxAt s1.yEnd i) (boxAt s2.yStart i) := by
+  unfold isCoupledExprTrajectoryCert at hCert
+  rw [Bool.and_eq_true, Bool.and_eq_true, Bool.and_eq_true] at hCert
+  have hAll := hCert.1.2
+  rw [List.all_eq_true] at hAll
+  exact of_decide_eq_true (hAll i (List.mem_range.mpr hi))
 
 /-- Compositional step-by-step constructor for general nonlinear (`div`/`sin`/`cos`/`exp`) trajectories. -/
 theorem isCoupledExprTrajectoryCert_cons_of_parts (rhs : List ExprQ)

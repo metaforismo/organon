@@ -3,6 +3,7 @@
 
 pub mod jacobian_dim;
 
+use num_traits::Signed;
 use organon_ir::{MathExpr, ScientificModel, SpeciesRole};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -166,12 +167,24 @@ pub fn audit_boundary_positivity(model: &ScientificModel) -> Vec<PositivityBug> 
     let mut bugs = Vec::new();
     let mut base_env: BTreeMap<String, Sign> = BTreeMap::new();
     for sp in &model.species {
-        base_env.insert(sp.id.clone(), Sign::Pos);
+        let sgn = if sp.role == SpeciesRole::BoundaryClamped {
+            match sp.initial_value.as_ref() {
+                Some(q) if q.is_positive() => Sign::Pos,
+                Some(q) if q.is_negative() => Sign::Neg,
+                Some(_) => Sign::Zero,
+                None => Sign::Unknown,
+            }
+        } else {
+            Sign::Pos
+        };
+        base_env.insert(sp.id.clone(), sgn);
     }
     for (k, &v) in &model.global_parameters {
         base_env.insert(
             k.clone(),
-            if v > 0.0 {
+            if !v.is_finite() {
+                Sign::Unknown
+            } else if v > 0.0 {
                 Sign::Pos
             } else if v < 0.0 {
                 Sign::Neg
@@ -182,7 +195,14 @@ pub fn audit_boundary_positivity(model: &ScientificModel) -> Vec<PositivityBug> 
     }
     for (k, c) in &model.compartments {
         let sz = c.size_f64();
-        base_env.insert(k.clone(), if sz > 0.0 { Sign::Pos } else { Sign::Unknown });
+        base_env.insert(
+            k.clone(),
+            if sz.is_finite() && sz > 0.0 {
+                Sign::Pos
+            } else {
+                Sign::Unknown
+            },
+        );
     }
     let dyn_set: BTreeSet<&str> = model
         .species
@@ -219,7 +239,9 @@ pub fn audit_boundary_positivity(model: &ScientificModel) -> Vec<PositivityBug> 
         for (k, &v) in &rxn.local_parameters {
             rxn_env.insert(
                 k.clone(),
-                if v > 0.0 {
+                if !v.is_finite() {
+                    Sign::Unknown
+                } else if v > 0.0 {
                     Sign::Pos
                 } else if v < 0.0 {
                     Sign::Neg
@@ -243,6 +265,10 @@ pub fn audit_boundary_positivity(model: &ScientificModel) -> Vec<PositivityBug> 
         }
 
         for (sp_id, net) in net_map {
+            // Skip species algebraically governed by an SBML assignmentRule (not independent ODE states)
+            if rule_vars.contains(sp_id) {
+                continue;
+            }
             let mut boundary_env = rxn_env.clone();
             boundary_env.insert(sp_id.to_string(), Sign::Zero);
             let sgn = eval_sign_with_env(&simplified, &boundary_env);
@@ -366,7 +392,9 @@ pub fn compute_thomas_witness(n_nodes: usize, edges: &[(usize, usize, bool)]) ->
         }
     }
 
-    let is_dag = edges.iter().all(|&(u, v, _)| scc_rank[u] < scc_rank[v]);
+    let is_dag = edges
+        .iter()
+        .all(|&(u, v, _)| u < n_nodes && v < n_nodes && scc_rank[u] < scc_rank[v]);
 
     let mut intra_undir: Vec<Vec<(usize, bool)>> = vec![Vec::new(); n_nodes];
     for &(u, v, is_pos) in edges {

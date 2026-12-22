@@ -142,6 +142,17 @@ def test_async_worker_pool_live_rlvr_and_redteam() -> None:
             assert sos_res["microchecker_verified"] is True
             assert sos_res["sos_terms_count"] >= 1
 
+            # Verify inverted interval returns clean MCP isError (no server crash!)
+            try:
+                await pool.falsify(
+                    assumptions=[{"id": "bad", "lo": 5.0, "hi": 1.0}],
+                    experimental_lo=0.0,
+                    experimental_hi=1.0,
+                )
+                raise AssertionError("Expected inverted interval error")
+            except RuntimeError as exc:
+                assert "Inverted interval" in str(exc)
+
             # Certify nonlinear Lotka-Volterra coupled ODE via Order-2 Taylor-Picard (`order=2`):
             #   dx/dt = x - x*y,  dy/dt = x*y - y
             with tempfile.TemporaryDirectory() as tmp:

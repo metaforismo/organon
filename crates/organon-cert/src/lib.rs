@@ -11,8 +11,8 @@ use num_rational::BigRational;
 use num_traits::{Signed, Zero};
 use organon_ir::parse_decimal_exact;
 use organon_numerics::{
-    eval_expr_interval_exact, eval_lie_deriv_interval_exact, eval_poly_interval_exact, ExprQ,
-    PolyQ, RationalInterval,
+    eval_expr_interval_exact, eval_lie_deriv_interval_checked, eval_poly_interval_checked, ExprQ,
+    PolyQ, RationalInterval, MAX_EXPR_AST_DEPTH,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -155,12 +155,14 @@ impl OrganonBundle {
         let schema_version = "organon.cert.v1".to_string();
         let canonical = serde_json::to_vec(&payload).expect("canonical JSON serialization");
         let mut h = Hasher::new();
+        // Length-prefix every field so delimiter-collision attacks (e.g., `|` inside model_id/tcb_hash) are impossible
+        h.update(&(schema_version.len() as u64).to_le_bytes());
         h.update(schema_version.as_bytes());
-        h.update(b"|");
+        h.update(&(model_id.len() as u64).to_le_bytes());
         h.update(model_id.as_bytes());
-        h.update(b"|");
+        h.update(&(tcb_hash.len() as u64).to_le_bytes());
         h.update(tcb_hash.as_bytes());
-        h.update(b"|");
+        h.update(&(canonical.len() as u64).to_le_bytes());
         h.update(&canonical);
         Self {
             schema_version,
@@ -319,13 +321,14 @@ pub fn verify_bundle_independent(bundle: &OrganonBundle) -> Result<(), String> {
             if !quantities.iter().any(|(_, exp)| *exp != 0) {
                 return Err("TRIVIAL_ZERO_EXPONENTS".to_string());
             }
-            let mut acc = [0i128; 7];
+            let mut acc: [BigInt; 7] = std::array::from_fn(|_| BigInt::zero());
             for (dims, exp) in quantities {
+                let exp_bi = BigInt::from(*exp);
                 for d in 0..7 {
-                    acc[d] += (dims[d] as i128) * (*exp as i128);
+                    acc[d] += BigInt::from(dims[d]) * &exp_bi;
                 }
             }
-            if acc.iter().any(|&v| v != 0) {
+            if acc.iter().any(|v| !v.is_zero()) {
                 return Err(format!("NOT_DIMENSIONLESS: {:?}", acc));
             }
             Ok(())
@@ -341,12 +344,12 @@ pub fn verify_bundle_independent(bundle: &OrganonBundle) -> Result<(), String> {
             for (si, gi) in ineq_terms {
                 let s_poly = expand_sos_int(si)?;
                 let g_poly = parse_poly_int(gi)?;
-                poly_add_assign(&mut expanded, &poly_mul(&s_poly, &g_poly));
+                poly_add_assign(&mut expanded, &poly_mul(&s_poly, &g_poly)?);
             }
             for (lam, hj) in eq_terms {
                 let l_poly = parse_poly_int(lam)?;
                 let h_poly = parse_poly_int(hj)?;
-                poly_add_assign(&mut expanded, &poly_mul(&l_poly, &h_poly));
+                poly_add_assign(&mut expanded, &poly_mul(&l_poly, &h_poly)?);
             }
             if target_norm != expanded {
                 return Err("SOS_POLYNOMIAL_IDENTITY_MISMATCH".to_string());
@@ -354,6 +357,9 @@ pub fn verify_bundle_independent(bundle: &OrganonBundle) -> Result<(), String> {
             Ok(())
         }
         CertificatePayload::CoupledPicardODE { rhs, steps } => {
+            if steps.is_empty() {
+                return Err("PICARD_EMPTY_STEPS".to_string());
+            }
             let parsed_rhs: Result<Vec<PolyQ>, String> = rhs.iter().map(parse_poly_q).collect();
             let parsed_rhs = parsed_rhs?;
             let d = parsed_rhs.len();
@@ -383,7 +389,10 @@ pub fn verify_bundle_independent(bundle: &OrganonBundle) -> Result<(), String> {
                 }
                 let h_iv = RationalInterval::point(h.clone());
                 for i in 0..d {
-                    let f_box = eval_poly_interval_exact(&apriori, &parsed_rhs[i]);
+                    let f_box =
+                        eval_poly_interval_checked(&apriori, &parsed_rhs[i]).map_err(|e| {
+                            format!("PICARD_EVAL_ERR at step {} coord {}: {}", s_idx, i, e)
+                        })?;
                     let hull = y_start[i].add(&f_box.step_hull(&h));
                     let end_b = y_start[i].add(&h_iv.mul(&f_box));
                     if !hull.subset_of(&apriori[i]) {
@@ -404,6 +413,9 @@ pub fn verify_bundle_independent(bundle: &OrganonBundle) -> Result<(), String> {
             Ok(())
         }
         CertificatePayload::CoupledPicardOrder2ODE { rhs, steps } => {
+            if steps.is_empty() {
+                return Err("PICARD2_EMPTY_STEPS".to_string());
+            }
             let parsed_rhs: Result<Vec<PolyQ>, String> = rhs.iter().map(parse_poly_q).collect();
             let parsed_rhs = parsed_rhs?;
             let d = parsed_rhs.len();
@@ -436,9 +448,15 @@ pub fn verify_bundle_independent(bundle: &OrganonBundle) -> Result<(), String> {
                 let h2half = &h * &h * &half;
                 let h2half_iv = RationalInterval::point(h2half.clone());
                 for i in 0..d {
-                    let f_y0 = eval_poly_interval_exact(&y_start, &parsed_rhs[i]);
+                    let f_y0 =
+                        eval_poly_interval_checked(&y_start, &parsed_rhs[i]).map_err(|e| {
+                            format!("PICARD2_EVAL_ERR at step {} coord {}: {}", s_idx, i, e)
+                        })?;
                     let l_box =
-                        eval_lie_deriv_interval_exact(&parsed_rhs, &apriori, &parsed_rhs[i]);
+                        eval_lie_deriv_interval_checked(&parsed_rhs, &apriori, &parsed_rhs[i])
+                            .map_err(|e| {
+                                format!("PICARD2_LIE_ERR at step {} coord {}: {}", s_idx, i, e)
+                            })?;
                     let hull2 = y_start[i]
                         .add(&f_y0.step_hull(&h))
                         .add(&l_box.step_hull(&h2half));
@@ -461,6 +479,9 @@ pub fn verify_bundle_independent(bundle: &OrganonBundle) -> Result<(), String> {
             Ok(())
         }
         CertificatePayload::CoupledExprPicardODE { rhs, steps } => {
+            if steps.is_empty() {
+                return Err("EXPR_PICARD_EMPTY_STEPS".to_string());
+            }
             let parsed_rhs: Result<Vec<ExprQ>, String> = rhs.iter().map(parse_expr_q).collect();
             let parsed_rhs = parsed_rhs?;
             let d = parsed_rhs.len();
@@ -668,42 +689,52 @@ fn parse_poly_q(p: &CertPolyQ) -> Result<PolyQ, String> {
     Ok(out)
 }
 
-pub fn parse_expr_q(e: &CertExprQ) -> Result<ExprQ, String> {
+fn parse_expr_q_rec(e: &CertExprQ, depth: usize) -> Result<ExprQ, String> {
+    if depth == 0 {
+        return Err(format!(
+            "EXPR_MAX_DEPTH_EXCEEDED: expression nesting exceeds {}",
+            MAX_EXPR_AST_DEPTH
+        ));
+    }
     Ok(match e {
         CertExprQ::Const { value } => ExprQ::Const {
             value: parse_rat(value)?,
         },
         CertExprQ::Var { idx } => ExprQ::Var { idx: *idx },
         CertExprQ::Add { a, b } => ExprQ::Add {
-            a: Box::new(parse_expr_q(a)?),
-            b: Box::new(parse_expr_q(b)?),
+            a: Box::new(parse_expr_q_rec(a, depth - 1)?),
+            b: Box::new(parse_expr_q_rec(b, depth - 1)?),
         },
         CertExprQ::Sub { a, b } => ExprQ::Sub {
-            a: Box::new(parse_expr_q(a)?),
-            b: Box::new(parse_expr_q(b)?),
+            a: Box::new(parse_expr_q_rec(a, depth - 1)?),
+            b: Box::new(parse_expr_q_rec(b, depth - 1)?),
         },
         CertExprQ::Mul { a, b } => ExprQ::Mul {
-            a: Box::new(parse_expr_q(a)?),
-            b: Box::new(parse_expr_q(b)?),
+            a: Box::new(parse_expr_q_rec(a, depth - 1)?),
+            b: Box::new(parse_expr_q_rec(b, depth - 1)?),
         },
         CertExprQ::Pow { a, exp } => ExprQ::Pow {
-            a: Box::new(parse_expr_q(a)?),
+            a: Box::new(parse_expr_q_rec(a, depth - 1)?),
             exp: *exp,
         },
         CertExprQ::Div { a, b } => ExprQ::Div {
-            a: Box::new(parse_expr_q(a)?),
-            b: Box::new(parse_expr_q(b)?),
+            a: Box::new(parse_expr_q_rec(a, depth - 1)?),
+            b: Box::new(parse_expr_q_rec(b, depth - 1)?),
         },
         CertExprQ::Sin { a } => ExprQ::Sin {
-            a: Box::new(parse_expr_q(a)?),
+            a: Box::new(parse_expr_q_rec(a, depth - 1)?),
         },
         CertExprQ::Cos { a } => ExprQ::Cos {
-            a: Box::new(parse_expr_q(a)?),
+            a: Box::new(parse_expr_q_rec(a, depth - 1)?),
         },
         CertExprQ::Exp { a } => ExprQ::Exp {
-            a: Box::new(parse_expr_q(a)?),
+            a: Box::new(parse_expr_q_rec(a, depth - 1)?),
         },
     })
+}
+
+pub fn parse_expr_q(e: &CertExprQ) -> Result<ExprQ, String> {
+    parse_expr_q_rec(e, MAX_EXPR_AST_DEPTH)
 }
 
 fn parse_sparse_map(
@@ -715,19 +746,24 @@ fn parse_sparse_map(
         if *idx >= n {
             return Err(format!("INDEX_OOB: {}", idx));
         }
-        map.insert(*idx, parse_bigint(val)?);
+        if map.insert(*idx, parse_bigint(val)?).is_some() {
+            return Err(format!("DUPLICATE_SPARSE_INDEX: {}", idx));
+        }
     }
     Ok(map)
 }
 
-fn canonical_mono(mono: &CertMono) -> CertMono {
+fn canonical_mono(mono: &CertMono) -> Result<CertMono, String> {
     let mut acc: BTreeMap<usize, u32> = BTreeMap::new();
     for &(v, e) in mono {
         if e > 0 {
-            *acc.entry(v).or_insert(0) += e;
+            let entry = acc.entry(v).or_insert(0);
+            *entry = entry
+                .checked_add(e)
+                .ok_or_else(|| format!("MONOMIAL_EXPONENT_OVERFLOW on var {}", v))?;
         }
     }
-    acc.into_iter().collect()
+    Ok(acc.into_iter().filter(|(_, e)| *e > 0).collect())
 }
 
 fn parse_poly_int(p: &CertPolyInt) -> Result<BTreeMap<CertMono, BigInt>, String> {
@@ -737,7 +773,7 @@ fn parse_poly_int(p: &CertPolyInt) -> Result<BTreeMap<CertMono, BigInt>, String>
         if c.is_zero() {
             continue;
         }
-        let cm = canonical_mono(mono);
+        let cm = canonical_mono(mono)?;
         let entry = map.entry(cm).or_insert_with(BigInt::zero);
         *entry += c;
     }
@@ -756,19 +792,19 @@ fn poly_add_assign(dst: &mut BTreeMap<CertMono, BigInt>, src: &BTreeMap<CertMono
 fn poly_mul(
     a: &BTreeMap<CertMono, BigInt>,
     b: &BTreeMap<CertMono, BigInt>,
-) -> BTreeMap<CertMono, BigInt> {
+) -> Result<BTreeMap<CertMono, BigInt>, String> {
     let mut out: BTreeMap<CertMono, BigInt> = BTreeMap::new();
     for (ma, ca) in a {
         for (mb, cb) in b {
             let mut m = ma.clone();
             m.extend_from_slice(mb);
-            let cm = canonical_mono(&m);
+            let cm = canonical_mono(&m)?;
             let entry = out.entry(cm).or_insert_with(BigInt::zero);
             *entry += ca * cb;
         }
     }
     out.retain(|_, v| !v.is_zero());
-    out
+    Ok(out)
 }
 
 fn expand_sos_int(sos: &CertSosDecomp) -> Result<BTreeMap<CertMono, BigInt>, String> {
@@ -779,7 +815,7 @@ fn expand_sos_int(sos: &CertSosDecomp) -> Result<BTreeMap<CertMono, BigInt>, Str
             return Err(format!("NEGATIVE_SOS_WEIGHT: {}", w_str));
         }
         let q = parse_poly_int(q_raw)?;
-        let q2 = poly_mul(&q, &q);
+        let q2 = poly_mul(&q, &q)?;
         for (m, c) in q2 {
             let entry = acc.entry(m).or_insert_with(BigInt::zero);
             *entry += &w * c;
@@ -818,10 +854,23 @@ mod tests {
         );
         assert!(verify_bundle_independent(&sos_bundle).is_ok());
 
-        // Tampering with tcb_hash MUST fail BLAKE3 verification!
+        // Tampering with tcb_hash (even with IDENTICAL byte length!) MUST fail BLAKE3 verification!
         let mut tampered = sos_bundle.clone();
-        tampered.tcb_hash = "forged_tcb".into();
+        tampered.tcb_hash = "tcb_evil".into();
         assert!(verify_bundle_independent(&tampered).is_err());
+
+        // Delimiter-collision attack (`|` in model_id vs tcb_hash) MUST produce distinct BLAKE3 hashes!
+        let col_a = OrganonBundle::seal(
+            "m|fake_tcb".into(),
+            "real".into(),
+            sos_bundle.payload.clone(),
+        );
+        let col_b = OrganonBundle::seal(
+            "m".into(),
+            "fake_tcb|real".into(),
+            sos_bundle.payload.clone(),
+        );
+        assert_ne!(col_a.content_blake3, col_b.content_blake3);
 
         // 2. Calibrated falsification certificate
         let fals_bundle = OrganonBundle::seal(
@@ -945,5 +994,60 @@ mod tests {
         assert!(verify_bundle_independent(&fwer_over)
             .unwrap_err()
             .contains("FWER_BUDGET_EXCEEDED"));
+
+        // 6. Anti-forgery: u32 monomial exponent wrap (`2^31 + 1 + 2^31 + 1 == 2 mod 2^32`) MUST be rejected!
+        let forged_sos = OrganonBundle::seal(
+            "forged_u32_wrap".into(),
+            "tcb_demo".into(),
+            CertificatePayload::PositivstellensatzSOS {
+                target: vec![
+                    (vec![(0, 2)], "2".into()),
+                    (vec![(0, 2_147_483_650)], "-2".into()),
+                ],
+                s0: vec![(
+                    "1".into(),
+                    vec![
+                        (vec![(0, 2_147_483_649)], "1".into()),
+                        (vec![(0, 1)], "-1".into()),
+                    ],
+                )],
+                ineq_terms: vec![],
+                eq_terms: vec![],
+            },
+        );
+        let wrap_err = verify_bundle_independent(&forged_sos).unwrap_err();
+        assert!(
+            wrap_err.contains("MONOMIAL_EXPONENT_OVERFLOW"),
+            "Expected MONOMIAL_EXPONENT_OVERFLOW, got: {}",
+            wrap_err
+        );
+
+        // 7. Anti-vacuity: OOB variable index in polynomial Picard RHS MUST be rejected!
+        let oob_step = CertPicardStep {
+            y_start: vec![CertIntervalQ {
+                lo: "1".into(),
+                hi: "1".into(),
+            }],
+            apriori_box: vec![CertIntervalQ {
+                lo: "1".into(),
+                hi: "1".into(),
+            }],
+            y_end: vec![CertIntervalQ {
+                lo: "1".into(),
+                hi: "1".into(),
+            }],
+            h: "1/10".into(),
+        };
+        let oob_picard = OrganonBundle::seal(
+            "picard_oob_var".into(),
+            "tcb_demo".into(),
+            CertificatePayload::CoupledPicardODE {
+                rhs: vec![vec![(vec![(1, 1)], "1".into())]], // var 1 OOB for dim 1!
+                steps: vec![oob_step],
+            },
+        );
+        assert!(verify_bundle_independent(&oob_picard)
+            .unwrap_err()
+            .contains("POLY_VAR_OOB"));
     }
 }

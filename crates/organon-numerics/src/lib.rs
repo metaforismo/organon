@@ -64,12 +64,32 @@ impl Interval {
     }
 }
 
+fn safe_down(x: f64) -> f64 {
+    if x.is_nan() {
+        f64::NEG_INFINITY
+    } else if x.is_infinite() {
+        x
+    } else {
+        x.next_down()
+    }
+}
+
+fn safe_up(x: f64) -> f64 {
+    if x.is_nan() {
+        f64::INFINITY
+    } else if x.is_infinite() {
+        x
+    } else {
+        x.next_up()
+    }
+}
+
 impl Add for Interval {
     type Output = Self;
     fn add(self, rhs: Self) -> Self {
         Self {
-            lo: (self.lo + rhs.lo).next_down(),
-            hi: (self.hi + rhs.hi).next_up(),
+            lo: safe_down(self.lo + rhs.lo),
+            hi: safe_up(self.hi + rhs.hi),
         }
     }
 }
@@ -78,8 +98,8 @@ impl Sub for Interval {
     type Output = Self;
     fn sub(self, rhs: Self) -> Self {
         Self {
-            lo: (self.lo - rhs.hi).next_down(),
-            hi: (self.hi - rhs.lo).next_up(),
+            lo: safe_down(self.lo - rhs.hi),
+            hi: safe_up(self.hi - rhs.lo),
         }
     }
 }
@@ -93,11 +113,17 @@ impl Mul for Interval {
             self.hi * rhs.lo,
             self.hi * rhs.hi,
         ];
+        if products.iter().any(|p| p.is_nan()) {
+            return Self {
+                lo: f64::NEG_INFINITY,
+                hi: f64::INFINITY,
+            };
+        }
         let min = products.iter().copied().fold(f64::INFINITY, f64::min);
         let max = products.iter().copied().fold(f64::NEG_INFINITY, f64::max);
         Self {
-            lo: min.next_down(),
-            hi: max.next_up(),
+            lo: safe_down(min),
+            hi: safe_up(max),
         }
     }
 }
@@ -201,15 +227,38 @@ impl RationalInterval {
         Self { lo, hi }
     }
 
-    pub fn pow(&self, exp: u32) -> Self {
+    /// Maximum safe polynomial/expression power exponent (prevents O(exp) CPU/memory DoS).
+    pub const MAX_POW_EXP: u32 = 1024;
+
+    /// Binary exponentiation for `RationalInterval` (`O(log exp)` multiplications).
+    pub fn pow(&self, mut exp: u32) -> Self {
         let mut acc = Self::point(BigRational::one());
-        for _ in 0..exp {
-            acc = acc.mul(self);
+        let mut base = self.clone();
+        while exp > 0 {
+            if (exp & 1) == 1 {
+                acc = acc.mul(&base);
+            }
+            exp >>= 1;
+            if exp > 0 {
+                base = base.mul(&base);
+            }
         }
         acc
     }
 
+    pub fn checked_pow(&self, exp: u32) -> Result<Self, String> {
+        if exp > Self::MAX_POW_EXP {
+            return Err(format!(
+                "POW_EXPONENT_TOO_LARGE: {} > {}",
+                exp,
+                Self::MAX_POW_EXP
+            ));
+        }
+        Ok(self.pow(exp))
+    }
+
     pub fn step_hull(&self, h: &BigRational) -> Self {
+        assert!(!h.is_negative(), "step_hull requires h >= 0");
         let zero = BigRational::zero();
         let h_lo = h * &self.lo;
         let h_hi = h * &self.hi;
@@ -311,7 +360,27 @@ impl RationalInterval {
     }
 
     /// Degree-6 Taylor-Lagrange enclosure of `exp(x)` in depth-3 Estrin form matching `OrganonKernel` bit-for-bit.
-    pub fn exp_taylor6(&self) -> Self {
+    /// Rejects `k > 64` with an explicit domain error rather than silently clamping the remainder bound downward.
+    pub fn exp_taylor6(&self) -> Result<Self, String> {
+        const MAX_EXP_K: u32 = 64;
+        let u_b = if self.hi <= BigRational::zero() {
+            BigRational::one()
+        } else {
+            let k_big = self.hi.numer() / self.hi.denom() + BigInt::one();
+            let k = u32::try_from(&k_big).map_err(|_| {
+                format!(
+                    "EXP_DOMAIN_EXCEEDED: exponent ceiling {} > {}",
+                    k_big, MAX_EXP_K
+                )
+            })?;
+            if k > MAX_EXP_K {
+                return Err(format!(
+                    "EXP_DOMAIN_EXCEEDED: exp upper bound exponent k={} exceeds certified limit {}",
+                    k, MAX_EXP_K
+                ));
+            }
+            BigRational::from_integer(BigInt::from(3).pow(k))
+        };
         let u = self.mul(self);
         let u3 = self.mul(&u);
         let lo_part = Self::point(BigRational::one())
@@ -326,15 +395,8 @@ impl RationalInterval {
             );
         let poly = lo_part.add(&u3.mul(&hi_part));
         let m = self.abs_max();
-        let u_b = if self.hi <= BigRational::zero() {
-            BigRational::one()
-        } else {
-            let k_big = self.hi.numer() / self.hi.denom() + BigInt::one();
-            let k = u32::try_from(&k_big).unwrap_or(16).min(32);
-            BigRational::from_integer(BigInt::from(3).pow(k))
-        };
         let rem = u_b * m.pow(7) * BigRational::new(BigInt::one(), BigInt::from(5040));
-        poly.expand(&rem)
+        Ok(poly.expand(&rem))
     }
 }
 
@@ -376,20 +438,30 @@ pub fn deriv_poly_q(v: usize, poly: &PolyQ) -> PolyQ {
     out
 }
 
+/// Exact interval enclosure of Lie derivative `L_f p(B) = ∑_j (∂p/∂x_j)(B) · f_j(B)`
+/// with strict variable-index bounds checking (`var < box_iv.len()`).
+pub fn eval_lie_deriv_interval_checked(
+    rhs: &[PolyQ],
+    box_iv: &[RationalInterval],
+    poly: &PolyQ,
+) -> Result<RationalInterval, String> {
+    let mut acc = RationalInterval::point(BigRational::zero());
+    for (j, fj) in rhs.iter().enumerate() {
+        let dp_j = deriv_poly_q(j, poly);
+        let dp_iv = eval_poly_interval_checked(box_iv, &dp_j)?;
+        let fj_iv = eval_poly_interval_checked(box_iv, fj)?;
+        acc = acc.add(&dp_iv.mul(&fj_iv));
+    }
+    Ok(acc)
+}
+
 /// Exact interval enclosure of Lie derivative `L_f p(B) = ∑_j (∂p/∂x_j)(B) · f_j(B)`.
 pub fn eval_lie_deriv_interval_exact(
     rhs: &[PolyQ],
     box_iv: &[RationalInterval],
     poly: &PolyQ,
 ) -> RationalInterval {
-    let mut acc = RationalInterval::point(BigRational::zero());
-    for (j, fj) in rhs.iter().enumerate() {
-        let dp_j = deriv_poly_q(j, poly);
-        let dp_iv = eval_poly_interval_exact(box_iv, &dp_j);
-        let fj_iv = eval_poly_interval_exact(box_iv, fj);
-        acc = acc.add(&dp_iv.mul(&fj_iv));
-    }
-    acc
+    eval_lie_deriv_interval_checked(rhs, box_iv, poly).expect("Lie derivative variable index OOB")
 }
 
 /// General nonlinear expression AST matching `OrganonKernel.Dynamics.IntervalArith.ExprQ`
@@ -409,50 +481,74 @@ pub enum ExprQ {
     Exp { a: Box<ExprQ> },
 }
 
+pub const MAX_EXPR_AST_DEPTH: usize = 128;
+
+fn eval_expr_rec(
+    box_iv: &[RationalInterval],
+    expr: &ExprQ,
+    depth: usize,
+) -> Result<RationalInterval, String> {
+    if depth == 0 {
+        return Err(format!(
+            "EXPR_MAX_DEPTH_EXCEEDED: expression nesting exceeds {}",
+            MAX_EXPR_AST_DEPTH
+        ));
+    }
+    match expr {
+        ExprQ::Const { value } => Ok(RationalInterval::point(value.clone())),
+        ExprQ::Var { idx } => box_iv
+            .get(*idx)
+            .cloned()
+            .ok_or_else(|| format!("EXPR_VAR_OOB: var idx {} >= dim {}", idx, box_iv.len())),
+        ExprQ::Add { a, b } => {
+            Ok(eval_expr_rec(box_iv, a, depth - 1)?.add(&eval_expr_rec(box_iv, b, depth - 1)?))
+        }
+        ExprQ::Sub { a, b } => {
+            Ok(eval_expr_rec(box_iv, a, depth - 1)?.sub(&eval_expr_rec(box_iv, b, depth - 1)?))
+        }
+        ExprQ::Mul { a, b } => {
+            Ok(eval_expr_rec(box_iv, a, depth - 1)?.mul(&eval_expr_rec(box_iv, b, depth - 1)?))
+        }
+        ExprQ::Pow { a, exp } => eval_expr_rec(box_iv, a, depth - 1)?.checked_pow(*exp),
+        ExprQ::Div { a, b } => {
+            eval_expr_rec(box_iv, a, depth - 1)?.div(&eval_expr_rec(box_iv, b, depth - 1)?)
+        }
+        ExprQ::Sin { a } => Ok(eval_expr_rec(box_iv, a, depth - 1)?.sin_taylor7()),
+        ExprQ::Cos { a } => Ok(eval_expr_rec(box_iv, a, depth - 1)?.cos_taylor8()),
+        ExprQ::Exp { a } => eval_expr_rec(box_iv, a, depth - 1)?.exp_taylor6(),
+    }
+}
+
 pub fn eval_expr_interval_exact(
     box_iv: &[RationalInterval],
     expr: &ExprQ,
 ) -> Result<RationalInterval, String> {
-    match expr {
-        ExprQ::Const { value } => Ok(RationalInterval::point(value.clone())),
-        ExprQ::Var { idx } => Ok(box_iv
-            .get(*idx)
-            .cloned()
-            .unwrap_or_else(|| RationalInterval::point(BigRational::zero()))),
-        ExprQ::Add { a, b } => {
-            Ok(eval_expr_interval_exact(box_iv, a)?.add(&eval_expr_interval_exact(box_iv, b)?))
-        }
-        ExprQ::Sub { a, b } => {
-            Ok(eval_expr_interval_exact(box_iv, a)?.sub(&eval_expr_interval_exact(box_iv, b)?))
-        }
-        ExprQ::Mul { a, b } => {
-            Ok(eval_expr_interval_exact(box_iv, a)?.mul(&eval_expr_interval_exact(box_iv, b)?))
-        }
-        ExprQ::Pow { a, exp } => Ok(eval_expr_interval_exact(box_iv, a)?.pow(*exp)),
-        ExprQ::Div { a, b } => {
-            eval_expr_interval_exact(box_iv, a)?.div(&eval_expr_interval_exact(box_iv, b)?)
-        }
-        ExprQ::Sin { a } => Ok(eval_expr_interval_exact(box_iv, a)?.sin_taylor7()),
-        ExprQ::Cos { a } => Ok(eval_expr_interval_exact(box_iv, a)?.cos_taylor8()),
-        ExprQ::Exp { a } => Ok(eval_expr_interval_exact(box_iv, a)?.exp_taylor6()),
-    }
+    eval_expr_rec(box_iv, expr, MAX_EXPR_AST_DEPTH)
 }
 
-/// Exact interval evaluation of a multivariate polynomial `p` on box `B`.
-pub fn eval_poly_interval_exact(box_iv: &[RationalInterval], poly: &PolyQ) -> RationalInterval {
+/// Checked exact interval evaluation of a multivariate polynomial `p` on box `B`:
+/// strictly rejects out-of-bounds variable indices (`var >= box_iv.len()`) and huge exponents.
+pub fn eval_poly_interval_checked(
+    box_iv: &[RationalInterval],
+    poly: &PolyQ,
+) -> Result<RationalInterval, String> {
     let mut acc = RationalInterval::point(BigRational::zero());
     for (mono, coeff) in poly {
         let mut term = RationalInterval::point(coeff.clone());
         for &(var, exp) in mono {
             let v_iv = box_iv
                 .get(var)
-                .cloned()
-                .unwrap_or_else(|| RationalInterval::point(BigRational::zero()));
-            term = term.mul(&v_iv.pow(exp));
+                .ok_or_else(|| format!("POLY_VAR_OOB: var idx {} >= dim {}", var, box_iv.len()))?;
+            term = term.mul(&v_iv.checked_pow(exp)?);
         }
         acc = acc.add(&term);
     }
-    acc
+    Ok(acc)
+}
+
+/// Exact interval evaluation of a multivariate polynomial `p` on box `B`.
+pub fn eval_poly_interval_exact(box_iv: &[RationalInterval], poly: &PolyQ) -> RationalInterval {
+    eval_poly_interval_checked(box_iv, poly).expect("Polynomial variable index OOB")
 }
 
 /// Certified coupled Picard-Lindelöf step ready for `.orgnc` and Lean `PicardNonlinear`.
@@ -488,10 +584,10 @@ pub fn integrate_coupled_picard(
         let mut apriori = current.clone();
         let mut converged = false;
         for _iter in 0..32 {
-            let f_boxes: Vec<RationalInterval> = rhs
-                .iter()
-                .map(|fi| eval_poly_interval_exact(&apriori, fi))
-                .collect();
+            let mut f_boxes = Vec::with_capacity(d);
+            for fi in rhs {
+                f_boxes.push(eval_poly_interval_checked(&apriori, fi)?);
+            }
             let hulls: Vec<RationalInterval> = (0..d)
                 .map(|i| current[i].add(&f_boxes[i].step_hull(h)))
                 .collect();
@@ -514,12 +610,11 @@ pub fn integrate_coupled_picard(
             ));
         }
         let h_iv = RationalInterval::point(h.clone());
-        let y_end: Vec<RationalInterval> = (0..d)
-            .map(|i| {
-                let f_box = eval_poly_interval_exact(&apriori, &rhs[i]);
-                current[i].add(&h_iv.mul(&f_box)).round_outward(grid_den)
-            })
-            .collect();
+        let mut y_end = Vec::with_capacity(d);
+        for i in 0..d {
+            let f_box = eval_poly_interval_checked(&apriori, &rhs[i])?;
+            y_end.push(current[i].add(&h_iv.mul(&f_box)).round_outward(grid_den));
+        }
         trajectory.push(CertifiedPicardStep {
             y_start: current.clone(),
             apriori_box: apriori,
@@ -560,10 +655,10 @@ pub fn integrate_coupled_picard_order2(
     let mut trajectory = Vec::with_capacity(steps);
 
     for step_idx in 0..steps {
-        let f_y0: Vec<RationalInterval> = rhs
-            .iter()
-            .map(|fi| eval_poly_interval_exact(&current, fi))
-            .collect();
+        let mut f_y0 = Vec::with_capacity(d);
+        for fi in rhs {
+            f_y0.push(eval_poly_interval_checked(&current, fi)?);
+        }
         // Start a-priori guess from the linear Euler hull so convergence takes ~2 iterations
         let mut apriori: Vec<RationalInterval> = (0..d)
             .map(|i| {
@@ -574,10 +669,10 @@ pub fn integrate_coupled_picard_order2(
             .collect();
         let mut converged = false;
         for _iter in 0..32 {
-            let l_boxes: Vec<RationalInterval> = rhs
-                .iter()
-                .map(|fi| eval_lie_deriv_interval_exact(rhs, &apriori, fi))
-                .collect();
+            let mut l_boxes = Vec::with_capacity(d);
+            for fi in rhs {
+                l_boxes.push(eval_lie_deriv_interval_checked(rhs, &apriori, fi)?);
+            }
             let hulls: Vec<RationalInterval> = (0..d)
                 .map(|i| {
                     current[i]
@@ -603,15 +698,16 @@ pub fn integrate_coupled_picard_order2(
                 step_idx
             ));
         }
-        let y_end: Vec<RationalInterval> = (0..d)
-            .map(|i| {
-                let l_box = eval_lie_deriv_interval_exact(rhs, &apriori, &rhs[i]);
+        let mut y_end = Vec::with_capacity(d);
+        for i in 0..d {
+            let l_box = eval_lie_deriv_interval_checked(rhs, &apriori, &rhs[i])?;
+            y_end.push(
                 current[i]
                     .add(&h_iv.mul(&f_y0[i]))
                     .add(&h2half_iv.mul(&l_box))
-                    .round_outward(grid_den)
-            })
-            .collect();
+                    .round_outward(grid_den),
+            );
+        }
         trajectory.push(CertifiedPicardStep {
             y_start: current.clone(),
             apriori_box: apriori,
@@ -839,7 +935,9 @@ mod tests {
         assert!(bad.inv().is_err());
 
         // Estrin exp_taylor6([1,1]) MUST enclose exact e = 2.718281828... (fails if Lagrange remainder is dropped!)
-        let e_box = RationalInterval::point(BigRational::one()).exp_taylor6();
+        let e_box = RationalInterval::point(BigRational::one())
+            .exp_taylor6()
+            .expect("exp_taylor6([1,1]) must succeed");
         let e_lo_ref = BigRational::new(BigInt::from(27_182_818), BigInt::from(10_000_000));
         let e_hi_ref = BigRational::new(BigInt::from(27_182_819), BigInt::from(10_000_000));
         assert!(
@@ -848,5 +946,8 @@ mod tests {
             e_box.lo,
             e_box.hi
         );
+        // exp_taylor6 MUST reject exponents > 64 rather than silently under-enclosing!
+        let huge = RationalInterval::point(BigRational::from_integer(BigInt::from(100)));
+        assert!(huge.exp_taylor6().is_err());
     }
 }

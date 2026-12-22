@@ -14,20 +14,14 @@ pub enum DecimalParseError {
     Invalid(String),
 }
 
-/// Exact parsing from decimal/scientific/rational string (`"0.1"`, `"-2.5e-6"`, `"1/3"`)
-/// directly into `BigRational` — ZERO intermediate `f64` conversion, ZERO IEEE-754 drift.
-pub fn parse_decimal_exact(raw: &str) -> Result<BigRational, DecimalParseError> {
+/// Maximum absolute base-10 exponent permitted by `parse_decimal_exact` (prevents OOM DoS
+/// from adversarial literals like `"1e2000000000"`).
+pub const MAX_EXACT_DECIMAL_EXP10: i64 = 10_000;
+
+fn parse_decimal_single(raw: &str) -> Result<BigRational, DecimalParseError> {
     let s = raw.trim();
-    if s.is_empty() {
+    if s.is_empty() || s.contains('/') {
         return Err(DecimalParseError::Invalid(raw.to_string()));
-    }
-    if let Some((num_s, den_s)) = s.split_once('/') {
-        let num = parse_decimal_exact(num_s)?;
-        let den = parse_decimal_exact(den_s)?;
-        if den.is_zero() {
-            return Err(DecimalParseError::Invalid(raw.to_string()));
-        }
-        return Ok(num / den);
     }
     let (neg, rest) = if let Some(r) = s.strip_prefix('-') {
         (true, r)
@@ -36,11 +30,11 @@ pub fn parse_decimal_exact(raw: &str) -> Result<BigRational, DecimalParseError> 
     } else {
         (false, s)
     };
-    let (mantissa_str, exp10): (&str, i32) = match rest.find(['e', 'E']) {
+    let (mantissa_str, exp10): (&str, i64) = match rest.find(['e', 'E']) {
         Some(pos) => {
             let exp_val = rest[pos + 1..]
                 .trim()
-                .parse::<i32>()
+                .parse::<i64>()
                 .map_err(|_| DecimalParseError::Invalid(raw.to_string()))?;
             (&rest[..pos], exp_val)
         }
@@ -62,15 +56,50 @@ pub fn parse_decimal_exact(raw: &str) -> Result<BigRational, DecimalParseError> 
     if neg {
         num = -num;
     }
-    let total_exp = exp10 - (frac_part.len() as i32);
+    if num.is_zero() {
+        return Ok(BigRational::zero());
+    }
+    let frac_len =
+        i64::try_from(frac_part.len()).map_err(|_| DecimalParseError::Invalid(raw.to_string()))?;
+    let total_exp = exp10
+        .checked_sub(frac_len)
+        .ok_or_else(|| DecimalParseError::Invalid(raw.to_string()))?;
+    if total_exp.unsigned_abs() > MAX_EXACT_DECIMAL_EXP10 as u64 {
+        return Err(DecimalParseError::Invalid(format!(
+            "Exponent {} exceeds safe exact limit ±{}",
+            total_exp, MAX_EXACT_DECIMAL_EXP10
+        )));
+    }
     let ten = BigInt::from(10u32);
     if total_exp >= 0 {
         let scale = ten.pow(total_exp as u32);
         Ok(BigRational::from_integer(num * scale))
     } else {
-        let den = ten.pow((-total_exp) as u32);
+        let den = ten.pow(total_exp.unsigned_abs() as u32);
         Ok(BigRational::new(num, den))
     }
+}
+
+/// Exact parsing from decimal/scientific/rational string (`"0.1"`, `"-2.5e-6"`, `"1/3"`)
+/// directly into `BigRational` — ZERO intermediate `f64` conversion, ZERO IEEE-754 drift,
+/// bounded against exponent OOM and nested `/` stack-overflow DoS.
+pub fn parse_decimal_exact(raw: &str) -> Result<BigRational, DecimalParseError> {
+    let s = raw.trim();
+    if s.is_empty() {
+        return Err(DecimalParseError::Invalid(raw.to_string()));
+    }
+    if let Some((num_s, den_s)) = s.split_once('/') {
+        if den_s.contains('/') {
+            return Err(DecimalParseError::Invalid(raw.to_string()));
+        }
+        let num = parse_decimal_single(num_s)?;
+        let den = parse_decimal_single(den_s)?;
+        if den.is_zero() {
+            return Err(DecimalParseError::Invalid(raw.to_string()));
+        }
+        return Ok(num / den);
+    }
+    parse_decimal_single(s)
 }
 
 /// 7 SI base dimensions (L, M, T, I, Θ, N, J) plus decimal scale `10^scale_exp10`

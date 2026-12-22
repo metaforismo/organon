@@ -4,209 +4,237 @@
     "crate": "organon-ir",
     "description": "Break exact decimal parsing exponent scaling",
     "status": "KILLED",
-    "duration_s": 15.63
+    "duration_s": 5.14
   },
   {
     "id": "M02",
     "crate": "organon-numerics",
     "description": "Round Picard interval INWARD instead of OUTWARD (breaks containment soundness)",
     "status": "KILLED",
-    "duration_s": 14.58
+    "duration_s": 6.07
   },
   {
     "id": "M03",
     "crate": "organon-sbml",
     "description": "Skip SBML <functionDefinition> beta-inlining parameter substitution",
     "status": "KILLED",
-    "duration_s": 17.79
+    "duration_s": 4.86
   },
   {
     "id": "M04",
     "crate": "organon-sym",
     "description": "Drop DAE AssignmentRule awareness in boundary positivity audit (reintroduces Teusink vATP false positive)",
     "status": "KILLED",
-    "duration_s": 24.39
+    "duration_s": 2.92
   },
   {
     "id": "M05",
     "crate": "organon-sym",
     "description": "Invert negative-edge color parity in Thomas Harary 2-coloring",
     "status": "KILLED",
-    "duration_s": 9.12
+    "duration_s": 2.78
   },
   {
     "id": "M06",
     "crate": "organon-thermo",
     "description": "Drop internal-vs-exchange reaction partition in 2nd-Law Farkas audit",
     "status": "KILLED",
-    "duration_s": 43.25
+    "duration_s": 3.76
   },
   {
     "id": "M07",
     "crate": "organon-certgen",
     "description": "Break balanced NatBST midpoint recursion",
     "status": "KILLED",
-    "duration_s": 32.19
+    "duration_s": 2.39
   },
   {
     "id": "M08",
     "crate": "organon-cert",
     "description": "Omit tcb_hash from .orgnc BLAKE3 seal (allows forged TCB hash)",
     "status": "KILLED",
-    "duration_s": 35.32
+    "duration_s": 2.65
   },
   {
     "id": "M09",
     "crate": "organon-cert",
     "description": "Allow vacuous all-zero conservation vector in .orgnc micro-checker",
     "status": "KILLED",
-    "duration_s": 23.49
+    "duration_s": 3.67
   },
   {
     "id": "M10",
     "crate": "organon-falsify",
     "description": "Skip QuickXplain splitting and return full assumption set instead of minimal MUS",
     "status": "KILLED",
-    "duration_s": 15.81
+    "duration_s": 2.75
   },
   {
     "id": "M11",
     "crate": "organon-cegis",
     "description": "Invert cycle parity requirement in shortest_cycle_len_via (accept wrong-sign feedback)",
     "status": "KILLED",
-    "duration_s": 14.8
+    "duration_s": 2.79
   },
   {
     "id": "M12",
     "crate": "organon-oed",
     "description": "Ignore sensor half-width inflation in OED interval clique calculation",
     "status": "KILLED",
-    "duration_s": 10.13
+    "duration_s": 1.44
   },
   {
     "id": "M13",
     "crate": "organon-eval",
     "description": "Disable raw-string quote-smuggling defense in lexer_gate",
     "status": "KILLED",
-    "duration_s": 30.77
+    "duration_s": 4.95
   },
   {
     "id": "M14",
     "crate": "OrganonKernel (Lean 4 TCB)",
     "description": "Break colDotTree zero-dot conservation check (accept nonzero dot)",
     "status": "KILLED",
-    "duration_s": 7.38
+    "duration_s": 3.45
   },
   {
     "id": "M15",
     "crate": "OrganonKernel.Data.NatBST",
     "description": "Swap left/right subtree branch in NatBST.get? binary search",
     "status": "KILLED",
-    "duration_s": 1.51
+    "duration_s": 0.93
   },
   {
     "id": "M16",
     "crate": "organon-cert",
     "description": "Disable Picard ODE multi-step junction continuity check in .orgnc micro-checker",
     "status": "KILLED",
-    "duration_s": 7.62
+    "duration_s": 7.53
   },
   {
     "id": "M17",
     "crate": "organon-cegis",
     "description": "Drop source-to-sink cascade closure bonus in Bio CEGIS MDL ranking",
     "status": "KILLED",
-    "duration_s": 3.72
+    "duration_s": 3.21
   },
   {
     "id": "M18",
     "crate": "OrganonDaemon (Layer 2)",
     "description": "Disable parsed-AST set_option heartbeat bypass guard inside OrganonDaemon",
     "status": "KILLED",
-    "duration_s": 46.23
+    "duration_s": 10.79
   },
   {
     "id": "M19",
     "crate": "organon-numerics",
     "description": "Zero out Order-2 Taylor-Picard (h^2/2)*L_f(F) term (breaks Order-2 accuracy & containment)",
     "status": "KILLED",
-    "duration_s": 18.62
+    "duration_s": 6.78
   },
   {
     "id": "M20",
     "crate": "organon-numerics",
     "description": "Allow interval reciprocal inv() when denominator contains 0 (breaks rational ODE soundness)",
     "status": "KILLED",
-    "duration_s": 22.31
+    "duration_s": 9.24
   },
   {
     "id": "M21",
     "crate": "organon-sos",
     "description": "Accept negative diagonal pivot in exact rational LDL^T (would certify non-SOS polynomials!)",
     "status": "KILLED",
-    "duration_s": 10.76
+    "duration_s": 8.51
   },
   {
     "id": "M22",
     "crate": "organon-eval",
     "description": "Disable MAX_AST_DEPTH_EXCEEDED DoS guard in check_resource_limits",
     "status": "KILLED",
-    "duration_s": 13.24
+    "duration_s": 29.26
   },
   {
     "id": "M23",
     "crate": "organon-thermo",
     "description": "Skip Wegscheider detailed-balance tolerance threshold check",
     "status": "KILLED",
-    "duration_s": 4.33
+    "duration_s": 17.11
   },
   {
     "id": "M24",
     "crate": "OrganonKernel (Lean 4 TCB)",
     "description": "Drop Order-2 endpoint inclusion check in isCoupledStep2Cert",
     "status": "KILLED",
-    "duration_s": 3.95
+    "duration_s": 30.9
   },
   {
     "id": "M25",
     "crate": "organon-cellml",
     "description": "Disable SI incompatible-dimension addition check in CellML dimensional auditor",
     "status": "KILLED",
-    "duration_s": 9.14
+    "duration_s": 25.32
   },
   {
     "id": "M26",
     "crate": "organon-sos",
     "description": "Invert auto S-procedure multiplier sign (would subtract negative constraint!)",
     "status": "KILLED",
-    "duration_s": 3.29
+    "duration_s": 13.07
   },
   {
     "id": "M27",
     "crate": "organon-thermo",
     "description": "Drop multi-compartment unequal-volume Wegscheider zero-false-positive guard",
     "status": "KILLED",
-    "duration_s": 5.81
+    "duration_s": 11.51
   },
   {
     "id": "M28",
     "crate": "organon-cert",
     "description": "Allow FWER union-bound budget overflow (sum(deltas) > alpha) in .orgnc micro-checker",
     "status": "KILLED",
-    "duration_s": 3.3
+    "duration_s": 8.54
   },
   {
     "id": "M29",
     "crate": "OrganonKernel (Lean 4 TCB)",
     "description": "Drop sumList <= alpha check in OrganonKernel.Prob.isFwerBudgetCert",
     "status": "KILLED",
-    "duration_s": 2.16
+    "duration_s": 5.4
   },
   {
     "id": "M30",
     "crate": "organon-numerics",
     "description": "Drop Lagrange remainder term in Estrin exp_taylor6 enclosure",
     "status": "KILLED",
-    "duration_s": 3.93
+    "duration_s": 18.02
+  },
+  {
+    "id": "M31",
+    "crate": "OrganonDaemon (Layer 2)",
+    "description": "Disable pre-elaboration AST RCE gate (#eval / initialize / macro) inside OrganonDaemon",
+    "status": "KILLED",
+    "duration_s": 59.68
+  },
+  {
+    "id": "M32",
+    "crate": "OrganonDaemon (Layer 2)",
+    "description": "Disable proof-aliasing baseEnv check inside OrganonDaemon",
+    "status": "KILLED",
+    "duration_s": 53.18
+  },
+  {
+    "id": "M33",
+    "crate": "organon-cert",
+    "description": "Replace checked_add with wrapping_add in canonical_mono (allows u32 wrap SOS forgery)",
+    "status": "KILLED",
+    "duration_s": 9.54
+  },
+  {
+    "id": "M34",
+    "crate": "organon-numerics",
+    "description": "Silently zero out-of-bounds variable indices in eval_poly_interval_checked",
+    "status": "KILLED",
+    "duration_s": 9.88
   }
 ]

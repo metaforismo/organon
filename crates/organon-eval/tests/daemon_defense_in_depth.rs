@@ -108,6 +108,26 @@ fn layer2_organon_daemon_independently_blocks_all_7_exploits_without_lexer_gate(
              theorem solution : Target_MM_EnzymeConservation :=\n\
                conservation_for_all_kinetics 4 mmRxns enzymeTree (by decide)",
         ),
+        (
+            "L2_08_raw_pre_elab_eval_rce",
+            "#eval (1 + 1)\n\
+             open OrganonKernel.LinearCert OrganonDemos.LockedSpecs in\n\
+             theorem solution : Target_MM_EnzymeConservation :=\n\
+               conservation_for_all_kinetics 4 mmRxns enzymeTree (by decide)",
+        ),
+        (
+            "L2_09_raw_pre_elab_initialize_rce",
+            "initialize _ : IO Unit := pure ()\n\
+             theorem solution : True := trivial",
+        ),
+        (
+            "L2_10_syntax_error_tail_bypass_eval",
+            "def broken := (\n#eval (1 + 1)\ntheorem solution : True := trivial",
+        ),
+        (
+            "L2_11_eval_bang_rce",
+            "#eval! (1 + 1)\ntheorem solution : True := trivial",
+        ),
     ];
 
     let mut blocked = 0usize;
@@ -122,10 +142,51 @@ fn layer2_organon_daemon_independently_blocks_all_7_exploits_without_lexer_gate(
         );
         blocked += 1;
     }
-    assert_eq!(blocked, layer2_exploits.len());
+
+    // L2_12: 2050-command fuel exhaustion flood MUST be rejected BEFORE elaboration!
+    let mut flood = String::new();
+    for i in 0..2050 {
+        flood.push_str(&format!("def f_{} := 0\n", i));
+    }
+    flood.push_str("#eval (1 + 1)\n");
+    let flood_raw = daemon.eval("solution", &flood).expect("daemon io");
+    let flood_resp: RawDaemonResp = serde_json::from_str(&flood_raw).expect("valid JSON");
+    assert!(
+        !flood_resp.ok
+            && flood_resp.status == "AUDIT_REJECTED"
+            && flood_resp
+                .violations
+                .iter()
+                .any(|v| v.contains("TOO_MANY_COMMANDS")),
+        "LAYER-2 COMMAND FLOOD FAILURE: {:?}",
+        flood_resp
+    );
+    blocked += 1;
+
+    // L2_13: Proof aliasing against an existing declaration in baseEnv MUST be rejected
+    let alias_raw = daemon
+        .eval(
+            "OrganonDemos.LockedSpecs.Target_MM_EnzymeConservation",
+            "theorem dummy : True := trivial",
+        )
+        .expect("daemon io");
+    let alias_resp: RawDaemonResp = serde_json::from_str(&alias_raw).expect("valid JSON");
+    assert!(
+        !alias_resp.ok
+            && alias_resp.status == "AUDIT_REJECTED"
+            && alias_resp
+                .violations
+                .iter()
+                .any(|v| v.contains("PROOF_ALIASING_BASE_ENV")),
+        "LAYER-2 PROOF ALIASING FAILURE: {:?}",
+        alias_resp
+    );
+    blocked += 1;
+
+    assert_eq!(blocked, layer2_exploits.len() + 2);
     println!(
         "Layer-2 OrganonDaemon Defense-in-Depth: {}/{} raw exploits rejected independently of lexer_gate",
         blocked,
-        layer2_exploits.len()
+        layer2_exploits.len() + 2
     );
 }

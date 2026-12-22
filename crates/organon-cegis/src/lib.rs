@@ -35,37 +35,64 @@ pub struct CandidateHypothesis {
     pub preserves_no_spurious_self_activation: bool,
 }
 
-/// Check if a directed graph contains at least one positive-parity directed cycle.
+/// Check if a directed graph contains at least one ELEMENTARY (simple) positive-parity directed cycle.
+/// CRITICAL: Traversing a negative cycle twice yields an even closed walk (`(-1)^2 = +1`), which is
+/// NOT a positive circuit under Thomas's 1st rule! We therefore enforce vertex-disjointness (`in_path`)
+/// on the original `n`-node graph (Johnson-style root-ordered simple-cycle search).
 pub fn has_positive_cycle(n: usize, edges: &[(usize, usize, bool)]) -> bool {
-    let mut adj: Vec<Vec<usize>> = vec![Vec::new(); 2 * n];
+    let mut adj: Vec<Vec<(usize, bool)>> = vec![Vec::new(); n];
     for &(u, v, is_pos) in edges {
         if u < n && v < n {
-            if is_pos {
-                adj[2 * u].push(2 * v);
-                adj[2 * u + 1].push(2 * v + 1);
-            } else {
-                adj[2 * u].push(2 * v + 1);
-                adj[2 * u + 1].push(2 * v);
-            }
+            adj[u].push((v, is_pos));
         }
     }
-    for start in 0..n {
-        let target = 2 * start;
-        let mut visited = vec![false; 2 * n];
-        let mut stack: Vec<usize> = adj[target].clone();
-        while let Some(curr) = stack.pop() {
-            if curr == target {
-                return true;
+    // Quick self-loop check
+    for (u, nbrs) in adj.iter().enumerate() {
+        if nbrs.iter().any(|&(v, p)| v == u && p) {
+            return true;
+        }
+    }
+
+    fn dfs(
+        start: usize,
+        u: usize,
+        neg_parity: bool,
+        adj: &[Vec<(usize, bool)>],
+        in_path: &mut [bool],
+        steps_left: &mut usize,
+    ) -> bool {
+        if *steps_left == 0 {
+            return false;
+        }
+        *steps_left -= 1;
+        for &(v, is_pos) in &adj[u] {
+            if v < start {
+                continue; // canonical root ordering avoids re-exploring cycles
             }
-            if !visited[curr] {
-                visited[curr] = true;
-                for &nxt in &adj[curr] {
-                    if !visited[nxt] {
-                        stack.push(nxt);
-                    }
+            let next_neg = if is_pos { neg_parity } else { !neg_parity };
+            if v == start {
+                if !next_neg {
+                    return true;
                 }
+            } else if !in_path[v] {
+                in_path[v] = true;
+                if dfs(start, v, next_neg, adj, in_path, steps_left) {
+                    return true;
+                }
+                in_path[v] = false;
             }
         }
+        false
+    }
+
+    let mut in_path = vec![false; n];
+    let mut budget = 200_000usize;
+    for start in 0..n {
+        in_path[start] = true;
+        if dfs(start, start, false, &adj, &mut in_path, &mut budget) {
+            return true;
+        }
+        in_path[start] = false;
     }
     false
 }
@@ -311,6 +338,20 @@ mod tests {
             "Missing positive-sign negative-feedback repair TetR (+)-> LacI in {:?}",
             repairs
         );
+    }
+
+    #[test]
+    fn pure_negative_cycle_has_no_positive_cycle() {
+        // Pure 2-node negative feedback loop (0 -| 1 -> 0): traversing twice is an even walk,
+        // NOT a simple positive circuit!
+        assert!(!has_positive_cycle(2, &[(0, 1, false), (1, 0, true)]));
+        // Pure 3-node Repressilator (0 -| 1 -| 2 -| 0): odd negative cycle only -> no positive circuit
+        assert!(!has_positive_cycle(
+            3,
+            &[(0, 1, false), (1, 2, false), (2, 0, false)]
+        ));
+        // Mutual inhibition toggle switch (0 -| 1 -| 0): simple positive cycle!
+        assert!(has_positive_cycle(2, &[(0, 1, false), (1, 0, false)]));
     }
 
     #[test]

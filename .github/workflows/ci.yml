@@ -22,7 +22,7 @@ jobs:
           echo "OrganonKernel + tools + bridge build time: ${ELAPSED}s"
       - name: Enforce zero forbidden tokens inside OrganonKernel
         run: |
-          if grep -rnE '\b(sorry|admit|native_decide|Float|unsafe|partial|extern|implemented_by)\b' lean/src/OrganonKernel.lean lean/src/OrganonKernel/; then
+          if grep -rnE '\b(Mathlib|Physlib|Float|sorry|admit|native_decide|ofReduceBool|ofReduceNat|trustCompiler|lcProof|csimp|axiom|opaque|unsafe|partial|extern|implemented_by|init|builtin_init|initialize|builtin_initialize|unsafeCast)\b' lean/src/OrganonKernel.lean lean/src/OrganonKernel/; then
             echo "TCB ERROR: forbidden token found inside OrganonKernel!"
             exit 1
           fi
@@ -67,7 +67,7 @@ jobs:
           export PATH="$HOME/.elan/bin:$PATH"
           ./scripts/build_lean.sh
           cargo build --release --bins
-      - name: Run Layer-2 Defense-in-Depth (7/7) & Live Daemon Chaos/Soak/Auto-Respawn
+      - name: Run Layer-2 Defense-in-Depth (13/13) & Live Daemon Chaos/Soak/Auto-Respawn
         run: |
           export PATH="$HOME/.elan/bin:$PATH"
           cargo test -p organon-eval --test daemon_defense_in_depth -- --nocapture
@@ -86,7 +86,7 @@ jobs:
             --lean-dir lean
           ./target/release/organon verify-cert /tmp/biophys.orgnc
           ./target/release/organon export-antt /tmp/biophys.orgnc > /tmp/biophys.antt
-      - name: Run Discovery, CellML Lean 4 E2E, Noisy Time-Series E2E, Organon-Bench v1.0 (200/200), organon_gym SDK & 30/30 Rattle Mutation Audit
+      - name: Run Discovery, CellML Lean 4 E2E, Noisy Time-Series E2E, Organon-Bench v1.0 (200/200), organon_gym SDK & 34/34 Rattle Mutation Audit
         run: |
           export PATH="$HOME/.elan/bin:$PATH"
           ./target/release/organon cellml demos/cellml/noble_cardiac_1962.cellml --steps 6 --step-h 1/50 --grid-den 1000 --emit-cert /tmp/noble.orgnc --emit-lean /tmp/noble.lean --run-lean-check

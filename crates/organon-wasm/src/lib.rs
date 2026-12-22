@@ -12,7 +12,7 @@ use organon_sym::{
     audit_boundary_positivity, compute_thomas_witness,
     jacobian_dim::{audit_model_dimensions, extract_conservative_interaction_graph},
 };
-use organon_thermo::audit_model_second_law;
+use organon_thermo::{audit_model_second_law, audit_model_wegscheider};
 use serde_json::json;
 use wasm_bindgen::prelude::*;
 
@@ -45,30 +45,34 @@ pub fn audit_sbml_json(xml: &str) -> String {
         .map(|r| r.iter().map(|(i, v)| (*i, v.to_string())).collect())
         .collect();
 
+    let tcb_tag = format!("organon-kernel-{}", env!("CARGO_PKG_VERSION"));
     let mut cert_hashes = Vec::new();
+    let mut cert_errors = Vec::new();
     for (k, c_vec) in cons_basis.iter().enumerate() {
         let b = OrganonBundle::seal(
             format!("{}_cons_{}", model.id, k),
-            "organon-kernel-0.8".to_string(),
+            tcb_tag.clone(),
             CertificatePayload::SparseConservation {
                 n_dynamic: dyn_sp.len(),
                 sparse_rxns: rxns_str.clone(),
                 conservation_vec: c_vec.iter().map(|(i, v)| (*i, v.to_string())).collect(),
             },
         );
-        if verify_bundle_independent(&b).is_ok() {
-            cert_hashes.push(b.content_blake3);
+        match verify_bundle_independent(&b) {
+            Ok(()) => cert_hashes.push(b.content_blake3),
+            Err(e) => cert_errors.push(format!("{}: {}", b.model_id, e)),
         }
     }
 
     let pos_bugs = audit_boundary_positivity(&model);
     let dim_diags = audit_model_dimensions(&model);
     let thermo = audit_model_second_law(&model);
+    let weg = audit_model_wegscheider(&model);
     let (jac_sp, edges, ambig) = extract_conservative_interaction_graph(&model);
     let thomas = compute_thomas_witness(jac_sp.len(), &edges);
 
     json!({
-        "ok": true,
+        "ok": cert_errors.is_empty(),
         "model_id": model.id,
         "model_class": format!("{:?}", class),
         "total_species": model.species.len(),
@@ -77,6 +81,7 @@ pub fn audit_sbml_json(xml: &str) -> String {
         "function_definitions_inlined": model.function_definitions_inlined,
         "conservation_laws": eqs,
         "second_law_farkas": thermo,
+        "wegscheider": weg,
         "positivity_bugs": pos_bugs,
         "dimensional_diagnostics": dim_diags,
         "thomas": {
@@ -84,7 +89,8 @@ pub fn audit_sbml_json(xml: &str) -> String {
             "no_negative_cycles": thomas.no_negative_cycles,
             "ambiguous_edges": ambig
         },
-        "verified_cert_hashes": cert_hashes
+        "verified_cert_hashes": cert_hashes,
+        "cert_errors": cert_errors
     })
     .to_string()
 }
@@ -92,7 +98,8 @@ pub fn audit_sbml_json(xml: &str) -> String {
 /// Compile and verify a `.orgn` specification 100% client-side.
 #[wasm_bindgen]
 pub fn compile_orgn_json(src: &str) -> String {
-    match parse_orgn(src).and_then(|o| compile_orgn(&o, "organon-kernel-0.8")) {
+    let tcb_tag = format!("organon-kernel-{}", env!("CARGO_PKG_VERSION"));
+    match parse_orgn(src).and_then(|o| compile_orgn(&o, &tcb_tag)) {
         Ok(out) => json!({
             "ok": true,
             "model_id": out.model_id,
@@ -141,7 +148,7 @@ pub fn cegis_repair_sbml_json(xml: &str, observed: &str, top_k: usize) -> String
         _ => return json!({ "ok": false, "error": "observed must be 'oscillations' or 'bistability'" }).to_string(),
     };
     let (dyn_sp, edges, _) = extract_conservative_interaction_graph(&model);
-    let repairs = synthesize_minimal_mechanism_repairs(&dyn_sp, &edges, obs, top_k);
+    let repairs = synthesize_minimal_mechanism_repairs(&dyn_sp, &edges, obs, top_k.min(64));
     json!({ "ok": true, "repairs": repairs }).to_string()
 }
 
